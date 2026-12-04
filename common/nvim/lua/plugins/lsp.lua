@@ -77,10 +77,17 @@ return {
       local has_nix = vim.fn.executable("nix") == 1
       local is_win = vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1
       local is_linux = not is_win
-      local has_node = vim.fn.executable("node") == 1 or vim.fn.executable("bun") == 1 or has_nix
-      local has_python = vim.fn.executable("python") == 1 or vim.fn.executable("python3") == 1 or has_nix
+      local has_npm = vim.fn.executable("npm") == 1
+      local has_download = is_win or vim.fn.executable("curl") == 1 or vim.fn.executable("wget") == 1
 
-      -- Base servers map
+      -- Always register LSP configs regardless of whether runtimes exist globally at startup,
+      -- so project-local environments (e.g. devenv / direnv) automatically attach once loaded.
+      -- Neovim's native vim.lsp.enable() silently skips servers whose binary is not on PATH.
+      local mason_tsdk = vim.fn.stdpath("data")
+        .. "/mason/packages/typescript-language-server/node_modules/typescript/lib"
+      local fs = vim.uv or vim.loop
+      local has_mason_tsdk = fs.fs_stat(mason_tsdk) ~= nil
+
       local servers = {
         lua_ls = {
           settings = {
@@ -108,16 +115,7 @@ return {
         },          -- Markdown LSP
         taplo = {}, -- TOML LSP (Rust binary)
         biome = {}, -- JS/TS/JSON fast linter & formatter (Rust binary)
-      }
-
-      -- Node.js / Bun dependent servers
-      if has_node then
-        local mason_tsdk = vim.fn.stdpath("data") ..
-            "/mason/packages/typescript-language-server/node_modules/typescript/lib"
-        local fs = vim.uv or vim.loop
-        local has_mason_tsdk = fs.fs_stat(mason_tsdk) ~= nil
-
-        servers.ts_ls = {
+        ts_ls = {
           init_options = {
             hostInfo = "neovim",
             typescript = {
@@ -128,30 +126,26 @@ return {
             local root = vim.fs.root(bufnr, { "tsconfig.json", "jsconfig.json", "package.json", ".git" })
             on_dir(root or vim.fn.getcwd())
           end,
-        }
-        servers.eslint = {} -- ESLint for JavaScript / TypeScript
-        servers.yamlls = {
+        },
+        eslint = {}, -- ESLint for JavaScript / TypeScript
+        yamlls = {
           filetypes = { "yaml" },
           settings = {
             yaml = {
               telemetry = { enabled = false },
             },
           },
+        },
+        dockerls = {},
+        jsonls = {},
+        basedpyright = {},
+      }
+
+      -- Shell Scripting LSP (Linux / Unix only)
+      if is_linux then
+        servers.bashls = {
+          filetypes = { "sh", "bash", "zsh" },
         }
-        servers.dockerls = {}
-        servers.jsonls = {}
-
-        -- Shell Scripting LSP (Linux / Unix only)
-        if is_linux then
-          servers.bashls = {
-            filetypes = { "sh", "bash", "zsh" },
-          }
-        end
-      end
-
-      -- Python LSP
-      if has_python then
-        servers.basedpyright = {}
       end
 
       -- PowerShell LSP (Windows only)
@@ -166,16 +160,48 @@ return {
             formatting = {
               command = { "nixfmt" },
             },
-          }
+          },
         }
       end
 
-      -- Dynamically extract server names for Mason, excluding Nix-managed servers on Nix systems
+      -- Dynamically build Mason ensure_installed:
+      -- - Skip Nix-managed servers on Nix hosts
+      -- - Skip npm-backed servers when npm is missing (prevents noisy Mason errors on fresh PCs)
+      -- - Skip servers whose binary is already available on PATH (e.g. from devenv / system pkgs)
+      local server_bins = {
+        lua_ls = "lua-language-server",
+        clangd = "clangd",
+        marksman = "marksman",
+        taplo = "taplo",
+        biome = "biome",
+        ts_ls = "typescript-language-server",
+        eslint = "vscode-eslint-language-server",
+        yamlls = "yaml-language-server",
+        dockerls = "docker-langserver",
+        jsonls = "vscode-json-language-server",
+        bashls = "bash-language-server",
+        basedpyright = "basedpyright-langserver",
+        nil_ls = "nil",
+      }
+      local npm_servers = {
+        ts_ls = true,
+        eslint = true,
+        yamlls = true,
+        dockerls = true,
+        jsonls = true,
+        bashls = true,
+        basedpyright = true,
+      }
       local ensure_installed = {}
-      for _, name in ipairs(vim.tbl_keys(servers)) do
-        local is_nix_managed = has_nix and (name == "nil_ls" or name == "clangd" or name == "basedpyright")
-        if not is_nix_managed then
-          table.insert(ensure_installed, name)
+      if has_download then
+        for _, name in ipairs(vim.tbl_keys(servers)) do
+          local is_nix_managed = has_nix and (name == "nil_ls" or name == "clangd" or name == "basedpyright")
+          local missing_npm = npm_servers[name] and not has_npm
+          local bin = server_bins[name]
+          local already_on_path = bin ~= nil and vim.fn.executable(bin) == 1
+          if not is_nix_managed and not missing_npm and not already_on_path then
+            table.insert(ensure_installed, name)
+          end
         end
       end
 
@@ -259,12 +285,10 @@ return {
         desc = "Format buffer manual",
       },
     },
-    opts = function()
-      local has_nix = vim.fn.executable("nix") == 1
-      local has_node = vim.fn.executable("node") == 1 or vim.fn.executable("bun") == 1 or has_nix
-      local has_python = vim.fn.executable("python") == 1 or vim.fn.executable("python3") == 1 or has_nix
-
-      local formatters = {
+    opts = {
+      -- Conform checks executability dynamically at format-time and falls back to LSP when missing,
+      -- so registering all formatters upfront works seamlessly with project-local devenv/direnv tools.
+      formatters_by_ft = {
         lua = { "stylua" },
         c = { "clang-format" },
         cpp = { "clang-format" },
@@ -272,24 +296,12 @@ return {
         sh = { "shfmt" },
         bash = { "shfmt" },
         zsh = { "shfmt" },
-      }
-
-      -- Ruff format for Python (falls back to black if ruff is not installed)
-      if has_python then
-        formatters.python = { "ruff_format", "black", stop_after_first = true }
-      end
-
-      -- Prettier requires Node.js or Bun to run
-      if has_node then
-        formatters.javascript = { "prettier" }
-        formatters.typescript = { "prettier" }
-        formatters.astro = { "prettier" }
-      end
-
-      return {
-        formatters_by_ft = formatters,
-      }
-    end,
+        python = { "ruff_format", "black", stop_after_first = true },
+        javascript = { "prettier" },
+        typescript = { "prettier" },
+        astro = { "prettier" },
+      },
+    },
   },
 
   -- 4. DIRENV: Environment auto-reloading (Devenv integration)

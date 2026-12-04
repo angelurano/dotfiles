@@ -44,6 +44,7 @@
     DEVENV_HOME = "${config.xdg.dataHome}/devenv";
     PAGER = "cat";
     GIT_PAGER = "cat";
+    SUDO_ASKPASS = "${config.home.profileDirectory}/bin/sudo-askpass";
   };
 
   programs.direnv = {

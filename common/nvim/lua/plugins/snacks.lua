@@ -607,8 +607,8 @@ return {
       -- Bigfile detection to prevent lag on massive files
       bigfile = { enabled = true },
 
-      -- Native image renderer (disabled in WSL due to terminal bridge rendering limits)
-      image = { enabled = vim.fn.has("wsl") == 0 },
+      -- Native image renderer (disabled in WSL and bare Linux TTY)
+      image = { enabled = vim.fn.has("wsl") == 0 and vim.env.TERM ~= "linux" },
 
       -- Native Git components
 
@@ -726,7 +726,16 @@ return {
           header = [[ ]],
           keys = {
             { icon = "󰙅 ", key = "e", desc = "File Explorer", action = ":lua Snacks.dashboard.pick('explorer')" },
-            { icon = "󰋚 ", key = "y", desc = "Yazi File Manager", action = ":Yazi" },
+            {
+              icon = "󰋚 ",
+              key = "y",
+              desc = "Yazi File Manager",
+              action = ":Yazi",
+              hidden = not (
+                vim.fn.executable("yazi") == 1
+                or (vim.fn.has("win32") == 1 and (vim.uv or vim.loop).fs_stat(vim.fn.expand("~/scoop/shims/yazi.exe")) ~= nil)
+              ),
+            },
             { icon = " ", key = "f", desc = "Find File", action = ":lua Snacks.dashboard.pick('files')" },
             { icon = " ", key = "n", desc = "New File", action = ":ene | startinsert" },
             { icon = " ", key = "g", desc = "Find Text", action = ":lua Snacks.dashboard.pick('live_grep')" },

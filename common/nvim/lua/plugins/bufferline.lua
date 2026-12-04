@@ -7,7 +7,17 @@ return {
     keys = {
       { "<Tab>",      "<cmd>BufferLineCycleNext<cr>",    desc = "Next Buffer" },
       { "<S-Tab>",    "<cmd>BufferLineCyclePrev<cr>",    desc = "Prev Buffer" },
-      { "<leader>bd", function() Snacks.bufdelete() end, desc = "Delete Buffer" },
+      {
+        "<leader>bd",
+        function()
+          if _G.Snacks and _G.Snacks.bufdelete then
+            _G.Snacks.bufdelete()
+          else
+            vim.cmd("bd")
+          end
+        end,
+        desc = "Delete Buffer",
+      },
       {
         "<leader>q",
         function()

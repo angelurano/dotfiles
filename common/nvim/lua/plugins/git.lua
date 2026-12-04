@@ -2,6 +2,9 @@ return {
   {
     'lewis6991/gitsigns.nvim',
     event = { "BufReadPre", "BufNewFile" },
+    cond = function()
+      return vim.fn.executable("git") == 1
+    end,
     config = function(_, opts)
       require('gitsigns').setup(opts)
       local function set_blame_hl()
@@ -41,6 +44,9 @@ return {
   {
     'sindrets/diffview.nvim',
     dependencies = 'nvim-tree/nvim-web-devicons',
+    cond = function()
+      return vim.fn.executable("git") == 1
+    end,
     cmd = { "DiffviewOpen", "DiffviewClose", "DiffviewToggleFiles", "DiffviewFocusFiles", "DiffviewFileHistory" },
     keys = {
       { "<leader>gd", "<cmd>DiffviewOpen<CR>",          desc = "Diffview Open" },

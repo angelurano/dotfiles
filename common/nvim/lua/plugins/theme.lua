@@ -50,6 +50,9 @@ return {
   {
     "sphamba/smear-cursor.nvim",
     event = "VeryLazy",
+    cond = function()
+      return vim.env.TERM ~= "linux"
+    end,
     opts = {
       hide_target_hack = false,
       never_draw_over_target = true,

@@ -19,19 +19,37 @@ if not vim.g.vscode then
       vim.g.termfeatures = { osc52 = false }
     end
 
-    local direct_win32yank = vim.fn.expand('~/scoop/apps/win32yank/current/win32yank.exe')
-    local exe = (vim.uv or vim.loop).fs_stat(direct_win32yank) and direct_win32yank or 'win32yank.exe'
+    local uv = vim.uv or vim.loop
+    local shim_win32yank = vim.fn.expand('~/scoop/shims/win32yank.exe')
+    local exe = (uv.fs_stat(shim_win32yank) and shim_win32yank)
+      or (vim.fn.executable('win32yank.exe') == 1 and 'win32yank.exe')
+      or nil
+    if exe then
+      vim.g.clipboard = {
+        name = 'win32yank-direct',
+        copy = {
+          ['+'] = { exe, '-i', '--crlf' },
+          ['*'] = { exe, '-i', '--crlf' },
+        },
+        paste = {
+          ['+'] = { exe, '-o', '--lf' },
+          ['*'] = { exe, '-o', '--lf' },
+        },
+        cache_enabled = 1,
+      }
+    end
+  elseif vim.fn.has('wsl') == 1 and vim.fn.executable('wsl-clip') == 1 then
     vim.g.clipboard = {
-      name = 'win32yank-direct',
+      name = 'wsl-clip-dynamic',
       copy = {
-        ['+'] = { exe, '-i', '--crlf' },
-        ['*'] = { exe, '-i', '--crlf' },
+        ['+'] = { 'wsl-clip', 'copy' },
+        ['*'] = { 'wsl-clip', 'copy' },
       },
       paste = {
-        ['+'] = { exe, '-o', '--lf' },
-        ['*'] = { exe, '-o', '--lf' },
+        ['+'] = { 'wsl-clip', 'paste' },
+        ['*'] = { 'wsl-clip', 'paste' },
       },
-      cache_enabled = 1,
+      cache_enabled = 0,
     }
   end
 
@@ -48,10 +66,19 @@ end
 --    See https://github.com/folke/lazy.nvim for more info
 local lazypath = vim.fn.stdpath 'data' .. '/lazy/lazy.nvim'
 if not (vim.uv or vim.loop).fs_stat(lazypath) then
+  if vim.fn.executable 'git' ~= 1 then
+    vim.schedule(function()
+      vim.notify('git is not installed — skipping lazy.nvim bootstrap', vim.log.levels.WARN)
+    end)
+    return
+  end
   local lazyrepo = 'https://github.com/folke/lazy.nvim.git'
   local out = vim.fn.system { 'git', 'clone', '--filter=blob:none', '--branch=stable', lazyrepo, lazypath }
   if vim.v.shell_error ~= 0 then
-    error('Error cloning lazy.nvim:\n' .. out)
+    vim.schedule(function()
+      vim.notify('Failed to clone lazy.nvim:\n' .. out, vim.log.levels.ERROR)
+    end)
+    return
   end
 end
 vim.opt.rtp:prepend(lazypath)

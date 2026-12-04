@@ -13,6 +13,7 @@ return {
       if vim.fn.isdirectory(bin_dir) == 0 or vim.fn.glob(bin_dir .. "/*") == "" then
         vim.api.nvim_create_autocmd("FileType", {
           pattern = "markdown",
+          once = true,
           callback = function()
             -- Schedule the notification to prevent Neovim's 'Press ENTER' prompt on buffer draw
             vim.schedule(function()
@@ -28,9 +29,14 @@ return {
 
       -- Define custom command to build the plugin manually from inside Neovim
       vim.api.nvim_create_user_command("MarkdownPreviewBuild", function()
+        local dir = vim.fn.stdpath("data") .. "/lazy/markdown-preview.nvim/app"
+        if vim.fn.isdirectory(dir) == 0 then
+          vim.notify("Markdown Preview plugin directory not found.", vim.log.levels.ERROR,
+            { title = "Markdown Preview" })
+          return
+        end
         vim.notify("Installing Markdown Preview binaries in the background...", vim.log.levels.INFO,
           { title = "Markdown Preview" })
-        local dir = vim.fn.stdpath("data") .. "/lazy/markdown-preview.nvim/app"
 
         local cmd
         if vim.fn.has("win32") == 1 then

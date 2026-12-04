@@ -8,10 +8,10 @@ Lightweight **Arch Linux + Hyprland** configuration deployed directly into `$XDG
 
 ```bash
 sudo pacman -S --needed \
-  hyprland uwsm hypridle hyprpolkitagent xdg-desktop-portal-hyprland \
+  hyprland uwsm hypridle hyprlock hyprsunset hyprpolkitagent xdg-desktop-portal-hyprland \
   waybar rofi mako wob hyprpaper wl-clipboard cliphist grim slurp \
   kitty zsh fzf eza bat bat-extras fd ripgrep zoxide yazi btop fastfetch \
-  impala bluetui brightnessctl playerctl stow jq \
+  impala bluetui wiremix brightnessctl playerctl stow jq \
   poppler ffmpegthumbnailer swayimg vlc vlc-plugin-ffmpeg vlc-plugin-freetype vlc-plugin-ass \
   earlyoom pacman-contrib udiskie udisks2 exfatprogs
 ```
@@ -33,9 +33,7 @@ mkdir -p \
   ~/.config/wob \
   ~/.config/gtk-3.0 \
   ~/.config/gtk-4.0 \
-  ~/.config/herdr/plugins/config/tdi.worktree-setup \
-  ~/.config/systemd/user \
-  ~/.config/btop/themes
+  ~/.config/herdr/plugins/config/tdi.worktree-setup
 ```
 
 ### Step 2 — Link Configurations & Initialize Theme State
@@ -54,7 +52,7 @@ stow --restow -d ~/dotfiles -t ~/.config common arch
 
 ## 3. Session & User Services (`UWSM` + `systemd --user`)
 
-When launching Hyprland via **UWSM** (`Hyprland (uwsm-managed)`), `arch/uwsm/env` and `arch/uwsm/env-hyprland` are loaded automatically. Enable the desired user units:
+When launching Hyprland via **UWSM** (`Hyprland (uwsm-managed)`), `arch/uwsm/env` (including `SSH_AUTH_SOCK` and `SUDO_ASKPASS` via `yorha-askpass.sh`) and `arch/uwsm/env-hyprland` are loaded automatically. Enable the desired user units:
 
 ```bash
 systemctl --user daemon-reload
@@ -63,7 +61,8 @@ systemctl --user enable \
   mako.service \
   hyprpolkitagent.service \
   hypridle.service \
-  hyprpaper.service
+  hyprpaper.service \
+  hyprsunset.service
 ```
 
 ---
@@ -84,7 +83,8 @@ systemctl --user enable \
 | `SUPER + Q` | Close active window |
 | `SUPER + Space` / `SUPER + D` | Application launcher (`rofi -show drun`) |
 | `SUPER + Tab` | Window switcher (`rofi -show window`) |
-| `SUPER + Escape` | System menu (`Network`, `Audio`, `Bluetooth`, `USB`, power actions) |
+| `SUPER + Escape` | System menu (`Display Mode`, `HDMI`, `Network`, `Wi-Fi Portal`, `Audio`, `Bluetooth`, `USB`, `Status Monitor`, `Lock`, power) |
+| `SUPER + CTRL + L` | Lock screen (`loginctl lock-session` / `hyprlock`) |
 | `CTRL + Shift + Escape` | Floating `btop` system monitor |
 | `SUPER + Shift + T` | Toggle **Day** / **Night** theme |
 | `SUPER + E` | Floating `Yazi` file manager |

@@ -38,7 +38,15 @@
     llm-pkgs.opencode
   ];
 
-  nix.assumeXdg = true;
+  nix = {
+    assumeXdg = true;
+    gc = {
+      automatic = true;
+      dates = "weekly";
+      options = "--delete-older-than 14d";
+      persistent = true;
+    };
+  };
 
   home.sessionVariables = {
     BROWSER = "brave";

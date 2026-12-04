@@ -34,7 +34,7 @@ graph LR
 | **`common/`** | Arch, WSL2, Windows | Stow / Home Manager / `Sync-Dotfiles` | [`nvim`](common/nvim/README.md), [`herdr`](common/herdr/README.md), `ohmyposh`, `yazi`, `git` |
 | **`arch/`** | Arch Linux + Hyprland | GNU Stow (`stow -d ~/dotfiles -t ~/.config common arch`) | [`hypr`, `waybar`, `rofi`, `mako`, `kitty`, `zsh`, `swayimg`, `yazi`, `uwsm`](arch/README.md) |
 | **`windows/`** | Windows 11 Host | PowerShell `Sync-Dotfiles` | `powershell`, `wezterm`, `winfetch` |
-| **`home/`** | WSL2 (Debian 13) | Nix Flake + Home Manager (`home-manager switch`) | Declarative packages, XDG env, Zsh, Git, Neovim & Herdr links |
+| **`home/`** | WSL2 (Debian 13) | Nix Flake (`26.11`) + Home Manager (`home-manager switch`) | Declarative packages, automatic `nix.gc`, XDG env, Zsh, Git, Neovim & Herdr links |
 | **`templates/`** | WSL2 / Nix Projects | `nix flake init -t ~/dotfiles#<template>` | Lightweight `devenv` project templates (`bun`, `c`, `cpp`, `node`, `python`) |
 
 ### Module Guides
@@ -52,9 +52,10 @@ The portable **Arch Linux** environment uses **GNU Stow** to symlink `common/` a
 mkdir -p \
   ~/.config/waybar \
   ~/.config/rofi \
-  ~/.config/herdr/plugins/config/tdi.worktree-setup \
-  ~/.config/systemd/user \
-  ~/.config/btop/themes
+  ~/.config/wob \
+  ~/.config/gtk-3.0 \
+  ~/.config/gtk-4.0 \
+  ~/.config/herdr/plugins/config/tdi.worktree-setup
 
 stow --restow -d ~/dotfiles -t ~/.config common arch
 ~/.config/hypr/scripts/theme.sh init
@@ -185,6 +186,12 @@ graph TD
     . .\windows\powershell\aliases.ps1
     Sync-Dotfiles
     ```
+3.  *(Optional, for OpenSSH + standalone Docker CLI over WSL2)* Configure Scoop without `current` junctions so shims work under Windows 11 OpenSSH RedirectionGuard:
+    ```powershell
+    scoop config no_junction true
+    scoop reset *
+    ```
+    The `docker` helper in [aliases.ps1](windows/powershell/aliases.ps1) automatically wakes WSL2 Debian's socket-activated `docker.socket` (`127.0.0.1:2376`) when needed.
 
 ---
 
@@ -207,13 +214,17 @@ XDG compliance is enforced both in [home/shell.nix](home/shell.nix) (WSL2) and i
     ```
 
 ### Nix & Home Manager (WSL2)
-*   **Expire old Home Manager generations & collect garbage**:
+*   **Automatic weekly garbage collection** is managed declaratively by Home Manager (`nix.gc` in [home/home.nix](home/home.nix): weekly, `--delete-older-than 14d`, `persistent = true`), complemented by `auto-optimise-store = true` in `/etc/nix/nix.conf`:
+    ```bash
+    systemctl --user status nix-gc.timer
+    ```
+*   **Manual cleanup (immediate)** — expire old generations and collect garbage:
     ```bash
     home-manager expire-generations "-14 days"
     nix-collect-garbage -d
     nix store optimise
     ```
-*   **Garbage collect old Devenv shells**:
+*   **Garbage collect old Devenv shells** (and remove `.devenv/` inside finished project directories before running GC):
     ```bash
     devenv gc
     ```

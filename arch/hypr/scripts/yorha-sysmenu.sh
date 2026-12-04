@@ -7,10 +7,12 @@ options=(
     "■  Display Mode (Day / Night)"
     "■  Displays / HDMI"
     "■  Network"
+    "■  Wi-Fi Portal Login"
     "■  Audio"
     "■  Bluetooth"
     "■  USB Drives"
     "■  Status Monitor"
+    "■  Lock Screen"
     "■  Suspend"
     "■  Exit Session"
     "■  Reboot"
@@ -110,6 +112,9 @@ case "$choice" in
     *"Network"*)
         run_tui impala
         ;;
+    *"Wi-Fi Portal Login"*)
+        exec "$CFG_DIR/hypr/scripts/captive-portal.sh"
+        ;;
     *"Audio"*)
         run_tui wiremix
         ;;
@@ -121,6 +126,9 @@ case "$choice" in
         ;;
     *"Status Monitor"*)
         run_tui btop
+        ;;
+    *"Lock Screen"*)
+        exec loginctl lock-session
         ;;
     *"Suspend"*)
         exec systemctl suspend

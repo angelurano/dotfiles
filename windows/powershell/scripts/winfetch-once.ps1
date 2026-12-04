@@ -1,3 +1,5 @@
+if ($env:SSH_CONNECTION) { return }
+
 $OnceDir = Join-Path $env:LOCALAPPDATA 'Temp'
 $Lock    = Join-Path $OnceDir '.winfetch.boot'
 $BootUtc = [DateTime]::UtcNow.AddMilliseconds(-[Environment]::TickCount64)

@@ -32,6 +32,7 @@ hl.bind(mainMod .. " + SHIFT + Space", hl.dsp.exec_cmd(appLauncher), { descripti
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd(appLauncher), { description = "Applications Menu (Rofi)" })
 hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd(winSwitcher), { description = "Windows Switcher (Rofi)" })
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd(sysMenu), { description = "System Menu (Rofi)" })
+hl.bind(mainMod .. " + CTRL + L", hl.dsp.exec_cmd("loginctl lock-session"), { description = "Lock Screen" })
 hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd(themeToggle), { description = "Toggle Day / Night Mode" })
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "File Manager (Yazi)" })
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd(browserCmd), { description = "Web Browser" })

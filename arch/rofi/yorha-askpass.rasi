@@ -1,0 +1,44 @@
+@import "yorha.rasi"
+
+window {
+    width: 460px;
+}
+
+topnav {
+    enabled: false;
+}
+
+section-header {
+    children: [ textbox-section-sq, textbox-section-title, textbox-section-sub, dummy-sec ];
+}
+
+textbox-section-title {
+    content: "AUTH";
+}
+
+textbox-section-sub {
+    content: "—  Passphrase Required";
+}
+
+body-pad {
+    expand:   false;
+    padding:  14px 18px 16px 18px;
+    spacing:  12px;
+    children: [ message, inputbar ];
+}
+
+entry {
+    placeholder: "Passphrase...";
+}
+
+footerbar {
+    children: [ fbar-double, textbox-hint, textbox-keycap-ok, textbox-lbl-ok, textbox-keycap-esc, textbox-lbl-esc, textbox-corner ];
+}
+
+textbox-hint {
+    content: "Credentials stay local.";
+}
+
+textbox-lbl-esc {
+    content: "Cancel";
+}

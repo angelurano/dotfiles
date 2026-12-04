@@ -7,10 +7,14 @@ $env:FZF_CTRL_T_OPTS = "--height 40% --border --layout=reverse --preview 'bat --
 $env:FZF_ALT_C_OPTS = "--height 40% --border --layout=reverse --preview ''"
 
 # Yazi
-$env:YAZI_FILE_ONE = "$HOME\scoop\apps\git\current\usr\bin\file.exe"
+$__gitFile = Get-ChildItem "$HOME\scoop\apps\git\*\usr\bin\file.exe" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Directory.Parent.Parent.Name -ne 'current' } |
+    Sort-Object { $_.Directory.Parent.Parent.Name } -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+if ($__gitFile) { $env:YAZI_FILE_ONE = $__gitFile }
 $env:YAZI_CONFIG_HOME = "$env:XDG_CONFIG_HOME\yazi"
 
-# Default shell and CLI editor (used by herdr, Antigravity CLI Ctrl+G, git, yazi, etc.)
+# Default shell and CLI editor (used by Antigravity CLI Ctrl+G, git, yazi, etc.)
 $env:SHELL  = "pwsh"
 $env:EDITOR = "nvim"
 $env:VISUAL = "nvim"

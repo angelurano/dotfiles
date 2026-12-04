@@ -166,3 +166,8 @@ arch/rofi/vbar.png
 arch/rofi/sel-border.png
 arch/wob/wob.ini
 
+# Local agent skills & scratch test files
+.agents/
+test.js
+test.csv
+

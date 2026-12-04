@@ -40,10 +40,14 @@ apply_links() {
     if [[ -d "$CFG_DIR/wob" ]]; then
         ln -sfn "wob-${mode}.ini" "$CFG_DIR/wob/wob.ini"
     fi
-    # Active wallpaper symlink stored strictly in XDG_STATE_HOME to keep Git clean
+    # Active wallpaper & hyprlock token symlinks stored strictly in XDG_STATE_HOME to keep Git clean
     local wp_src="$CFG_DIR/hypr/wallpaper-${mode}.png"
     if [[ -f "$wp_src" ]]; then
         ln -sfn "$wp_src" "$STATE_DIR/wallpaper"
+    fi
+    local lock_src="$CFG_DIR/hypr/hyprlock-${mode}.conf"
+    if [[ -f "$lock_src" ]]; then
+        ln -sfn "$lock_src" "$STATE_DIR/hyprlock-tokens.conf"
     fi
 }
 

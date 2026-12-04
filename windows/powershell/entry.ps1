@@ -60,8 +60,11 @@ function Get-CachedInitScript {
 }
 
 # 3. Initialize Shell Integrations / Modules
-# Oh My Posh Prompt (cached)
-$ompConfFile = "$env:XDG_CONFIG_HOME\ohmyposh\conf.toml"
+# Oh My Posh Prompt (cached; prefer direct dotfiles path so it works under OpenSSH RedirectionGuard)
+$ompConfFile = "$HOME\dotfiles\common\ohmyposh\conf.toml"
+if (-not [System.IO.File]::Exists($ompConfFile)) {
+    $ompConfFile = "$env:XDG_CONFIG_HOME\ohmyposh\conf.toml"
+}
 $ompCache = Get-CachedInitScript -Name 'oh-my-posh' -CommandName 'oh-my-posh' -Dependencies @($ompConfFile) -Generator {
     oh-my-posh init pwsh --config $ompConfFile --print
 }

@@ -12,15 +12,12 @@ Function cat { bat --paging=never @args }
 
 # Neovim
 function nvim {
-    & "$HOME\scoop\apps\neovim\current\bin\nvim.exe" @args
+    & "$HOME\scoop\shims\nvim.exe" @args
 }
 Set-Alias -Name vim -Value nvim
 Set-Alias -Name vi -Value nvim
 Set-Alias -Name v -Value nvim
 Set-Alias -Name edit -Value nvim
-
-# Herdr
-function h { herdr @args }
 
 # Yazi
 function y {
@@ -110,3 +107,23 @@ Function Sync-Dotfiles {
     Write-Host "¡Sincronización local XDG completada!" -ForegroundColor Green
 }
 
+# Auto-wake WSL2 Debian (for on-demand systemd docker.socket on 127.0.0.1:2376) before invoking docker.exe
+function docker {
+    $dockerExe = (Get-Command docker.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    if ($args.Count -eq 0 -or $args[0] -notin @('context', 'desktop', '--version', '-v', 'help', '--help')) {
+        $up = $false
+        try {
+            $tcp = [System.Net.Sockets.TcpClient]::new()
+            $iar = $tcp.BeginConnect('127.0.0.1', 2376, $null, $null)
+            if ($iar.AsyncWaitHandle.WaitOne(100)) {
+                $tcp.EndConnect($iar)
+                $up = $true
+            }
+            $tcp.Close()
+        } catch {}
+        if (-not $up) {
+            & wsl.exe -d Debian -- true 2>$null
+        }
+    }
+    & $dockerExe @args
+}

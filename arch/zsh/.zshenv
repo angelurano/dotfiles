@@ -34,6 +34,10 @@ export INPUTRC="$XDG_CONFIG_HOME/readline/inputrc"
 export LESSHISTFILE="$XDG_STATE_HOME/less/history"
 export _ZO_DATA_DIR="$XDG_DATA_HOME/zoxide"
 
+# YoRHa Rofi askpass for sudo -A only (SSH uses key-only without askpass) & systemd ssh-agent socket
+export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ssh-agent.socket"
+export SUDO_ASKPASS="$XDG_CONFIG_HOME/hypr/scripts/yorha-askpass.sh"
+
 typeset -U path PATH
 path=(
 	"$HOME/.local/bin"

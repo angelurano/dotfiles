@@ -13,6 +13,7 @@ sudo pacman -S --needed \
   kitty zsh fzf eza bat bat-extras fd ripgrep zoxide yazi btop fastfetch \
   impala bluetui wiremix brightnessctl playerctl stow jq \
   poppler ffmpegthumbnailer swayimg vlc vlc-plugin-ffmpeg vlc-plugin-freetype vlc-plugin-ass \
+  ouch 7zip unrar mediainfo perl-image-exiftool duckdb glow \
   earlyoom pacman-contrib udiskie udisks2 exfatprogs
 ```
 
@@ -41,6 +42,7 @@ mkdir -p \
 ```bash
 stow --restow -d ~/dotfiles -t ~/.config common arch
 ~/.config/hypr/scripts/theme.sh init
+ya pkg install
 ```
 
 > [!NOTE]
@@ -87,7 +89,8 @@ systemctl --user enable \
 | `SUPER + CTRL + L` | Lock screen (`loginctl lock-session` / `hyprlock`) |
 | `CTRL + Shift + Escape` | Floating `btop` system monitor |
 | `SUPER + Shift + T` | Toggle **Day** / **Night** theme |
-| `SUPER + E` | Floating `Yazi` file manager |
+| `SUPER + E` | Tiled `Yazi` file manager (remembers last folder) |
+| `SUPER + Shift + E` | Floating `Yazi` file manager (remembers last folder) |
 | `SUPER + B` | Launch browser (`$BROWSER`) |
 | `SUPER + V` | Clipboard history (`cliphist` + `rofi`) |
 | `SUPER + h / j / k / l` | Focus window Left / Down / Up / Right |

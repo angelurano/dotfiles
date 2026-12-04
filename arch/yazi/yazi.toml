@@ -1,16 +1,77 @@
 [mgr]
-ratio         = [ 1, 3, 4 ]
-sort_by       = "natural"
-sort_translit = true
-linemode      = "size"
-show_hidden   = true
-title_format  = "Yazi // {cwd}"
+ratio          = [ 1, 3, 4 ]
+sort_by        = "natural"
+sort_translit  = true
+linemode       = "size_and_mtime"
+show_hidden    = true
+title_format   = "Yazi // {cwd}"
 
 [preview]
 max_width  = 1000
 max_height = 1000
 
+[tasks]
+image_alloc = 536870912
+
 [opener]
 open = [
 	{ run = "xdg-open %s1", desc = "Open", orphan = true, for = "linux" },
+]
+image = [
+	{ run = "swayimg %s",           desc = "View in Swayimg",  orphan = true, for = "linux" },
+	{ run = "swayimg --gallery %s", desc = "Swayimg gallery",  orphan = true, for = "linux" },
+]
+play = [
+	{ run = "vlc %s", desc = "Play in VLC", orphan = true, for = "linux" },
+	{ run = "mediainfo %s1; echo 'Press enter to exit'; read _", desc = "Show media info", block = true, for = "unix" },
+]
+edit_root = [
+	{ run = 'SUDO_EDITOR="${EDITOR:-nvim}" sudo -A -e %s', desc = "Edit as root (sudo)", block = true, for = "unix" },
+]
+extract = [
+	{ run = 'ouch d -y --here %s', desc = "Extract here with ouch", for = "unix" },
+	{ run = "ya pub extract --list %s", desc = "Extract here (Yazi)" },
+]
+
+[open]
+prepend_rules = [
+	# Images: open single image (with adjacent folder nav) or multi-selection in Swayimg
+	{ mime = "image/*", use = [ "image", "reveal" ] },
+
+	# Text & Configs: Enter opens $EDITOR, Shift+O offers "Edit as root (sudo)" via YoRHa Rofi askpass
+	{ mime = "text/*", use = [ "edit", "edit_root", "reveal" ] },
+	{ mime = "application/{json,ndjson,javascript,toml,xml,wine-extension-ini}", use = [ "edit", "edit_root", "reveal" ] },
+	{ mime = "inode/empty", use = [ "edit", "edit_root", "reveal" ] },
+]
+
+[plugin]
+prepend_fetchers = [
+	{ group = "git", url = "*",  run = "git" },
+	{ group = "git", url = "*/", run = "git" },
+]
+
+prepend_preloaders = [
+	# Media thumbnails & metadata (mediainfo + ffmpeg)
+	{ mime = "{audio,video,image}/*", run = "mediainfo" },
+	{ mime = "application/{subrip,postscript,illustrator,dvb.ait,vnd.adobe.illustrator,eps}", run = "mediainfo" },
+	{ url = "*.{ai,eps,ait}", run = "mediainfo" },
+
+	# Tabular data preloading (DuckDB)
+	{ url = "*.{csv,tsv,json,parquet}", run = "duckdb", multi = false },
+]
+
+prepend_previewers = [
+	# Archives (ouch)
+	{ mime = "application/{*zip,tar,bzip2,7z*,rar,xz,zstd,java-archive}", run = "ouch --show-file-icons" },
+
+	# Markdown (glow via official piper plugin)
+	{ url = "*.md", run = 'piper -- CLICOLOR_FORCE=1 glow -w=$w -s=$([ "$t" = "light" ] && echo light || echo dark) "$1"' },
+
+	# Tabular data & DuckDB databases
+	{ url = "*.{csv,tsv,json,parquet,xlsx,db,duckdb}", run = "duckdb" },
+
+	# Media thumbnails & technical metadata
+	{ mime = "{audio,video,image}/*", run = "mediainfo" },
+	{ mime = "application/{subrip,postscript,illustrator,dvb.ait,vnd.adobe.illustrator,eps}", run = "mediainfo" },
+	{ url = "*.{ai,eps,ait}", run = "mediainfo" },
 ]

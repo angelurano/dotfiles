@@ -152,3 +152,20 @@ rules = [
 	# Default files (Bone Parchment)
 	{ url = "*", fg = "#d1cdb7" },
 ]
+
+[git]
+ignored   = { fg = "#6e6a5e" }
+untracked = { fg = "#7F9A95" }
+unstaged  = { fg = "#DFC48C" }
+staged    = { fg = "#A3B394", bold = true }
+added     = { fg = "#8A9A7B", bold = true }
+deleted   = { fg = "#cd664d", bold = true }
+updated   = { fg = "#DFC48C", bold = true }
+
+ignored_sign   = " "
+untracked_sign = "? "
+unstaged_sign  = " "
+staged_sign    = " "
+added_sign     = " "
+deleted_sign   = " "
+updated_sign   = " "

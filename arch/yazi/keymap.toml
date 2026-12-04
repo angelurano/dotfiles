@@ -1,0 +1,112 @@
+[mgr]
+prepend_keymap = [
+	# Smart paste into hovered directory or CWD
+	{ on = "p", run = "plugin smart-paste", desc = "Paste into hovered dir or CWD" },
+
+	# Vim-style jump to file starting with typed character (keeps 'f' as filter)
+	{ on = "F", run = "plugin jump-to-char", desc = "Jump to character" },
+
+	# Toggle / maximize preview pane (for PDFs, images, tables, code)
+	{ on = "T",     run = "plugin toggle-pane max-preview", desc = "Maximize or restore preview pane" },
+	{ on = "<A-t>", run = "plugin toggle-pane min-preview", desc = "Show or hide preview pane" },
+
+	# Copy selected/hovered file(s) as file:// URI list to Wayland clipboard (paste with Ctrl+V in apps)
+	{ on = "<C-y>", run = '''shell -- python3 -c '
+import pathlib, subprocess, sys
+paths = [p for p in sys.argv[1:] if p]
+if paths:
+    uris = "\n".join(pathlib.Path(p).resolve().as_uri() for p in paths) + "\n"
+    subprocess.run(["wl-copy", "-t", "text/uri-list"], input=uris.encode(), check=True)
+    subprocess.run(["notify-send", "-a", "Yazi", "Clipboard", f"Copied {len(paths)} item(s) as file URI(s)"], check=False)
+' %s''', desc = "Copy file(s) to Wayland clipboard (URI)" },
+
+	# Copy hovered image pixels directly as PNG to Wayland clipboard (inline paste into chat/notes/web)
+	{ on = [ "c", "i" ], run = '''shell -- bash -c '
+f="$1"
+[ -f "$f" ] || exit 0
+case "${f,,}" in
+  *.png) wl-copy -t image/png < "$f" ;;
+  *) magick "${f}[0]" png:- | wl-copy -t image/png ;;
+esac
+notify-send -a "Yazi" "Clipboard" "Copied image: $(basename "$f")"
+' _ %h''', desc = "Copy image pixels to Wayland clipboard" },
+
+	# Paste Wayland clipboard image or text directly into a new file in CWD
+	{ on = "<A-p>", run = '''shell -- bash -c '
+types="$(wl-paste --list-types 2>/dev/null || true)"
+ts="$(date +%Y%m%d-%H%M%S)"
+if printf "%s\n" "$types" | grep -qx "image/png"; then
+  out="clipboard-${ts}.png"
+  wl-paste -t image/png > "$out"
+  notify-send -a "Yazi" "Clipboard" "Saved ${out}"
+elif printf "%s\n" "$types" | grep -qx "image/jpeg"; then
+  out="clipboard-${ts}.jpg"
+  wl-paste -t image/jpeg > "$out"
+  notify-send -a "Yazi" "Clipboard" "Saved ${out}"
+elif printf "%s\n" "$types" | grep -qx "image/webp"; then
+  out="clipboard-${ts}.webp"
+  wl-paste -t image/webp > "$out"
+  notify-send -a "Yazi" "Clipboard" "Saved ${out}"
+elif printf "%s\n" "$types" | grep -qE "^text/"; then
+  out="clipboard-${ts}.txt"
+  wl-paste --no-newline > "$out"
+  notify-send -a "Yazi" "Clipboard" "Saved ${out}"
+else
+  notify-send -a "Yazi" "Clipboard" "Nothing pasteable in clipboard"
+fi
+' ''', desc = "Paste Wayland clipboard to new file" },
+
+	# Disk mount manager
+	{ on = "M", run = "plugin mount", desc = "Mount / unmount / eject disks" },
+
+	# Change file permissions (Unix chmod)
+	{ on = [ "c", "m" ], run = "plugin chmod", desc = "Chmod on selected files" },
+
+	# Diff selected file with hovered file
+	{ on = "<A-d>", run = "plugin diff", desc = "Diff selected with hovered file" },
+
+	# Compress selected/hovered files with ouch
+	{ on = "C", run = "plugin ouch", desc = "Compress with ouch (zip/7z/tar.zst...)" },
+
+	# Extract selected archive(s) to a chosen directory (supports Tab path completion)
+	{ on = "E", run = '''shell --block -- bash -c '
+set -e
+if [ "$#" -eq 0 ]; then exit 0; fi
+first="$1"
+base="$(basename "$first")"
+stem="${base%.*}"
+case "$base" in *.tar.*) stem="${base%.tar.*}" ;; esac
+read -r -e -p "Extract $# archive(s) to directory: " -i "./${stem}/" dest
+[ -z "$dest" ] && exit 0
+mkdir -p "$dest"
+ouch d -y -d "$dest" "$@"
+read -n 1 -s -r -p "Done. Press any key..."
+' _ %s''', desc = "Extract archive(s) to chosen directory" },
+
+	# Inspect detailed EXIF + MediaInfo metadata
+	{ on = "I", run = '''shell --block -- bash -c '
+for f in "$@"; do
+  printf "=== %s ===\n" "$f"
+  command -v exiftool >/dev/null && exiftool "$f" || true
+  command -v mediainfo >/dev/null && mediainfo "$f" || true
+done | less -R
+' _ %s''', desc = "Inspect EXIF & MediaInfo metadata" },
+
+	# Drop to interactive shell in CWD (inline), or spawn a separate Kitty window in CWD
+	{ on = "!",         run = 'shell "$SHELL" --block', desc = "Open shell here (inline)" },
+	{ on = "<A-Enter>", run = 'shell --orphan -- kitty --single-instance --directory "$PWD"', desc = "Open new Kitty window here" },
+
+	# DuckDB tabular preview controls (without overriding H/L history navigation)
+	{ on = "<A-h>",      run = "plugin duckdb -1",    desc = "DuckDB: scroll columns left" },
+	{ on = "<A-l>",      run = "plugin duckdb +1",    desc = "DuckDB: scroll columns right" },
+	{ on = [ "g", "o" ], run = "plugin duckdb -open", desc = "Open file in DuckDB" },
+	{ on = [ "g", "u" ], run = "plugin duckdb -ui",   desc = "Open DuckDB UI" },
+
+	# Custom Goto shortcuts (Arch)
+	{ on = [ "g", "d" ], run = "cd ~/downloads",           desc = "Go to ~/downloads" },
+	{ on = [ "g", "p" ], run = "cd ~/code",                desc = "Go to ~/code" },
+	{ on = [ "g", "D" ], run = "cd ~/data",                desc = "Go to ~/data" },
+	{ on = [ "g", "m" ], run = "cd ~/mnt/gdrive",          desc = "Go to Google Drive (rclone)" },
+	{ on = [ "g", "r" ], run = "cd /run/media/angelarch",  desc = "Go to USB / removable media" },
+	{ on = [ "g", "." ], run = "cd ~/dotfiles",            desc = "Go to ~/dotfiles" },
+]

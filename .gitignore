@@ -158,6 +158,8 @@ session-snapshots/
 plugins.json
 .plugins.lock
 common/herdr/plugins/
+*/yazi/plugins/
+*/yazi/flavors/
 arch/waybar/icons
 arch/gtk-3.0/tokens.css
 arch/gtk-4.0/tokens.css

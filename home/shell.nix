@@ -72,16 +72,20 @@
       "--layout=reverse"
       "--border"
     ];
-    changeDirWidgetCommand = "fd --type=d --hidden --strip-cwd-prefix --exclude .git";
-    changeDirWidgetOptions = [
-      "--preview 'eza --tree --color=always {} | head -200'"
-    ];
-    fileWidgetOptions = [
-      "--height 40%"
-      "--border"
-      "--layout=reverse"
-      "--preview 'bat --color=always -n --line-range :250 {}'"
-    ];
+    changeDirWidget = {
+      command = "fd --type=d --hidden --strip-cwd-prefix --exclude .git";
+      options = [
+        "--preview 'eza --tree --color=always {} | head -200'"
+      ];
+    };
+    fileWidget = {
+      options = [
+        "--height 40%"
+        "--border"
+        "--layout=reverse"
+        "--preview 'bat --color=always -n --line-range :250 {}'"
+      ];
+    };
   };
 
   programs.zoxide = {
@@ -161,7 +165,7 @@
 
   programs.fastfetch = {
     enable = true;
-    package = pkgs.unstable.fastfetch;
+    package = pkgs.fastfetch.unwrapped;
     settings = {
       logo = {
         source = "Debian_small";

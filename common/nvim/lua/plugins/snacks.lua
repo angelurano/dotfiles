@@ -663,6 +663,7 @@ return {
           gh_issue = { focus = "list" },
           explorer = {
             hidden = true,
+            ignored = true,
             jump = { close = true },
             win = {
               input = {

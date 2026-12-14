@@ -43,14 +43,13 @@
     GOMODCACHE = "${config.xdg.cacheHome}/go/pkg/mod";
     DEVENV_HOME = "${config.xdg.dataHome}/devenv";
     PAGER = "cat";
-    GIT_PAGER = "cat";
     SUDO_ASKPASS = "${config.home.profileDirectory}/bin/sudo-askpass";
   };
 
   programs.direnv = {
     enable = true;
     enableBashIntegration = true;
-    enableZshIntegration = true;
+    enableZshIntegration = false; # Pre-built in ./zsh.nix for faster startup
     nix-direnv.enable = true;
 
     silent = true;
@@ -67,7 +66,7 @@
     enable = true;
     enableBashIntegration = true;
     enableZshIntegration = true;
-    defaultCommand = "fd --hidden --strip-cwd-prefix --exclude .git .conda .mamba .direnv node_modules";
+    defaultCommand = "fd --type f --hidden --strip-cwd-prefix --exclude .git";
     defaultOptions = [
       "--height 40%"
       "--layout=reverse"
@@ -80,6 +79,7 @@
       ];
     };
     fileWidget = {
+      command = "fd --type f --hidden --strip-cwd-prefix --exclude .git";
       options = [
         "--height 40%"
         "--border"
@@ -92,7 +92,7 @@
   programs.zoxide = {
     enable = true;
     enableBashIntegration = true;
-    enableZshIntegration = true;
+    enableZshIntegration = false; # Pre-built in ./zsh.nix for faster startup
     options = [
       "--cmd z"
       "--hook pwd"
@@ -134,7 +134,7 @@
   programs.oh-my-posh = {
     enable = true;
     enableBashIntegration = true;
-    enableZshIntegration = true;
+    enableZshIntegration = false; # Pre-built in ./zsh.nix for faster startup
     configFile = "${config.xdg.configHome}/ohmyposh/conf.toml";
   };
 

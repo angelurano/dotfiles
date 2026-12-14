@@ -34,8 +34,8 @@ graph LR
 | **`common/`** | Arch, WSL2, Windows | Stow / Home Manager / `Sync-Dotfiles` | [`nvim`](common/nvim/README.md), [`herdr`](common/herdr/README.md), `ohmyposh`, `yazi`, `git` |
 | **`arch/`** | Arch Linux + Hyprland | GNU Stow (`stow -d ~/dotfiles -t ~/.config common arch`) | [`hypr`, `waybar`, `rofi`, `mako`, `kitty`, `zsh`, `swayimg`, `yazi`, `uwsm`](arch/README.md) |
 | **`windows/`** | Windows 11 Host | PowerShell `Sync-Dotfiles` | `powershell`, `wezterm`, `winfetch` |
-| **`home/`** | WSL2 (Debian 13) | Nix Flake (`26.11`) + Home Manager (`home-manager switch`) | Declarative packages, automatic `nix.gc`, XDG env, Zsh, Git, Neovim & Herdr links |
-| **`templates/`** | WSL2 / Nix Projects | `nix flake init -t ~/dotfiles#<template>` | Lightweight `devenv` project templates (`bun`, `c`, `cpp`, `node`, `python`) |
+| **`home/`** | WSL2 (Debian 13) | Nix Flake (`26.11`) + Home Manager (`home-manager switch`) | Declarative packages, pinned `nix.registry`/`NIX_PATH`, automatic `nix.gc`, XDG env, Zsh, Git, Neovim & Herdr links |
+| **`templates/`** | WSL2 / Nix Projects | `nix flake init -t dotfiles#<template>` | Lightweight `devenv` project templates (`bun`, `c`, `cpp`, `node`, `python`) |
 
 ### Module Guides
 *   **[Arch Linux + Hyprland Guide](arch/README.md)** — Package list, GNU Stow deployment, `UWSM` + `systemd --user` services, and keybindings reference.
@@ -105,6 +105,22 @@ home-manager build
 > [!NOTE]
 > Update a single input (e.g., `nixpkgs`) with `nix flake update nixpkgs`.
 
+### Local Flake Registry, `NIX_PATH` (`<nixpkgs>`) & `comma`
+
+Home Manager ([home/home.nix](home/home.nix)) pins both the user flake registry (`~/.config/nix/registry.json`) and declarative Nix channels (`~/.local/state/nix/defexpr/50-home-manager` via `NIX_PATH`) directly to this repo's locked `flake.lock` inputs:
+
+| Alias / Channel | Target | Usage Examples |
+| :--- | :--- | :--- |
+| **`nixpkgs`** / `<nixpkgs>` | Locked `nixos-26.11` | `nix shell nixpkgs#jq`, `, jq`, `nix-shell -p jq` |
+| **`unstable`** / `<unstable>` | Locked `nixos-unstable` | `nix shell unstable#devenv`, `, -F unstable <cmd>`, `import <unstable> {}` |
+| **`dotfiles`** | Live `~/dotfiles` (`type = "path"`) | `nix flake init -t dotfiles#python` |
+
+*   **Running one-off tools with `,` (`comma`):** `, <cmd>` resolves against the local `nixpkgs` (`nixos-26.11`) registry entry by default (fast, offline-capable, and sharing store paths with Home Manager). Because `nix-index-database` is indexed against `nixpkgs-unstable`, if a brand-new tool is only available on unstable, run:
+    ```bash
+    , -F unstable <cmd>
+    ```
+*   **Async `command_not_found_handler` (Zsh):** When an unknown command is typed in Zsh ([home/zsh.nix](home/zsh.nix)), Debian APT (`apt-cache`) and Nix (`nix-locate`) are queried concurrently with a live cancelable status line (`Ctrl-C` immediately terminates background lookups). APT matches print as soon as they finish, and Nix matches are checked offline against local `nixpkgs` vs `unstable` so `, -F unstable <cmd>` and `nix shell unstable#<pkg>` are suggested automatically when needed.
+
 ---
 
 ## 3. Core Shell Utilities
@@ -123,7 +139,8 @@ Traditional CLI tools are replaced across hosts with fast, modern alternatives:
 | `top` | **`btop`** | Interactive terminal resource monitor. |
 | `curl` | **`xh`** | Fast, ergonomic HTTP client (WSL2/Windows). |
 | `neofetch`| **`fastfetch`** | Ultra-fast system information tool. |
-| `nix shell`| **`,` (comma)** | Run commands from `nixpkgs` on the fly via `nix-index` (WSL2). |
+| `nix shell`| **`,` (comma)** | Run commands from local pinned `nixpkgs` (`26.11`) via `nix-index`, or `, -F unstable <cmd>` for `nixos-unstable` (WSL2). |
+| `git diff` | **`delta`** | Syntax-highlighted, word-level Git diffs (`1337` theme, line numbers, `paging = "never"`) (WSL2). |
 
 ---
 
@@ -134,14 +151,17 @@ To keep project-level development environments clean and isolated, this reposito
 *   `bun`: Bun runtime, lockfiles, and environment checks.
 *   `c`: C development environment (`gcc`).
 *   `cpp`: C++ development environment (`g++`).
-*   `node`: Node.js development (pinned to Node 22).
+*   `node`: Node.js development (pinned to Node 24).
 *   `python`: Python interpreter and virtual environment tooling.
 
 ### Bootstrapping a New Project
 Run inside the target project directory:
 ```bash
-nix flake init -t path:$HOME/dotfiles#<template>
+nix flake init -t dotfiles#<template>
 ```
+
+> [!TIP]
+> Before applying Home Manager (when the `dotfiles` registry entry is not yet configured), use `nix flake init -t path:$HOME/dotfiles#<template>`.
 
 This initializes `devenv.nix`, `devenv.yaml`, and `.envrc`. Activate automatically with `direnv allow` or manually inside an isolated subshell with `devenv shell`. Run formatting/git hooks manually with:
 ```bash

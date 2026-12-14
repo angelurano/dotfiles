@@ -1,4 +1,9 @@
-{ config, pkgs, ... }:
+{
+  config,
+  pkgs,
+  inputs,
+  ...
+}:
 {
   xdg.enable = true;
   home.preferXdgDirectories = true;
@@ -141,6 +146,18 @@
 
   nix = {
     assumeXdg = true;
+    registry = {
+      nixpkgs.flake = inputs.nixpkgs;
+      unstable.flake = inputs.nixpkgs-unstable;
+      dotfiles.to = {
+        type = "path";
+        path = "${config.home.homeDirectory}/dotfiles";
+      };
+    };
+    channels = {
+      nixpkgs = inputs.nixpkgs;
+      unstable = inputs.nixpkgs-unstable;
+    };
     gc = {
       automatic = true;
       dates = "weekly";

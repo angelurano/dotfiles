@@ -164,19 +164,8 @@ config.launch_menu = {
 }
 -- config.default_prog = { "" }
 -- config.default_domain = "WSL:Debian"
-local function is_admin()
-  local success, _, _ = wezterm.run_child_process { "cmd.exe", "/c", "net session" }
-  return success
-end
-
-if is_admin() then
-  config.default_domain = "local"
-  config.default_prog = { "pwsh.exe", "-NoLogo" }
-else
-  config.default_domain = "local"
-  config.default_prog = { "pwsh.exe", "-NoLogo" }
-  -- config.default_domain = "WSL:Debian"
-end
+config.default_domain = "local"
+config.default_prog = { "pwsh.exe", "-NoLogo" }
 
 -- ::::::::::::::::::::::::::::::::::::::::::::::::::::::::: key bindings
 

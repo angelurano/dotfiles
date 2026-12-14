@@ -30,10 +30,16 @@ final_space = true
     template = '<p:accent>[</>{{ .HEAD }}<p:accent>]</>'
 
   [[blocks.segments]]
+    type = 'text'
+    style = 'plain'
+    foreground = 'p:fg'
+    template = '{{ if or .Env.DEVENV_ROOT .Env.IN_NIX_SHELL }}<p:accent>[</><p:accent>]</>{{ end }}'
+
+  [[blocks.segments]]
     type = 'root'
     style = 'plain'
     foreground = 'p:fg'
-    template = '<p:accept>[</><p:accept>]</>'
+    template = '<p:accent>[</><p:accent>]</>'
 
   [[blocks.segments]]
     type = 'status'
@@ -56,7 +62,7 @@ final_space = true
       style = 'full'
 
 [error_line]
-    foreground = "p:ok"
+    foreground = "p:fg"
     template   = "<p:accent>[× </>" 
 
 [transient_prompt]
@@ -64,7 +70,7 @@ final_space = true
     template = "<p:accent>[> </>"
 
 [valid_line]
-    foreground = "p:ok"
+    foreground = "p:fg"
     template   = "<p:accent>[> </>" 
 
 [secondary_prompt]

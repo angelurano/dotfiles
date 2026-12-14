@@ -144,6 +144,7 @@ zsdoc/data
 .devenv/
 .direnv/
 .pre-commit-config.yaml
+templates/*/devenv.lock
 
 # Secrets, Credentials, and Runtime State Safety
 .env*

@@ -1,6 +1,13 @@
 {
   description = "angelurano's dotfiles configuration";
 
+  nixConfig = {
+    extra-substituters = [ "https://cache.numtide.com" ];
+    extra-trusted-public-keys = [
+      "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
+    ];
+  };
+
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
 
@@ -30,7 +37,7 @@
       llm-agents,
       nix-index-database,
       ...
-    }:
+    }@inputs:
     let
       system = "x86_64-linux";
 
@@ -52,6 +59,9 @@
 
       hm = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
+        extraSpecialArgs = {
+          inherit inputs;
+        };
 
         modules = [
           nix-index-database.homeModules.nix-index

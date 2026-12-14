@@ -1,0 +1,19 @@
+[mgr]
+prepend_keymap = [
+	# Smart paste into hovered directory or CWD
+	{ on = "p", run = "plugin smart-paste", desc = "Paste into hovered dir or CWD" },
+
+	# Toggle / maximize preview pane
+	{ on = "T",     run = "plugin toggle-pane max-preview", desc = "Maximize or restore preview pane" },
+	{ on = "<A-t>", run = "plugin toggle-pane min-preview", desc = "Show or hide preview pane" },
+
+	# Change file permissions (Unix only)
+	{ on = [ "c", "m" ], for = "unix", run = "plugin chmod", desc = "Chmod on selected files" },
+
+	# Diff selected file with hovered file
+	{ on = "<A-d>", run = "plugin diff", desc = "Diff selected with hovered file" },
+
+	# Drop to interactive shell in CWD
+	{ on = "!", for = "unix",    run = 'shell "$SHELL" --block', desc = "Open shell here" },
+	{ on = "!", for = "windows", run = 'shell "pwsh.exe" --block', desc = "Open PowerShell here" },
+]

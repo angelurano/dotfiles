@@ -1,5 +1,18 @@
+[mgr]
+sort_by       = "natural"
+sort_translit = true
+linemode      = "size_and_mtime"
+show_hidden   = true
+title_format  = "Yazi // {cwd}"
+
 [opener]
 edit = [
 	{ run = "${EDITOR:-vi} %s", desc = "$EDITOR", for = "unix", block = true },
 	{ run = "if defined EDITOR ( %EDITOR% %s ) else ( nvim %s )", desc = "Editor", for = "windows", block = true },
+]
+
+[plugin]
+prepend_fetchers = [
+	{ group = "git", url = "*",  run = "git" },
+	{ group = "git", url = "*/", run = "git" },
 ]

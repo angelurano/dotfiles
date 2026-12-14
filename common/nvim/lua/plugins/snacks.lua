@@ -1,12 +1,58 @@
 local terminals = {} -- stores terminal_id -> buffer_id
-local last_term_height = nil
-local last_win_layout = nil
-local last_sidekick_width = nil
 local toggle_terminal, toggle_floating_terminal
+
+-- Temporarily lock winfixwidth (and optionally winfixheight) on existing windows
+-- in the current tabpage so Neovim's `equalalways` does not distort code splits
+-- when opening/closing/resizing terminals. Never toggles `vim.o.equalalways`
+-- (re-enabling `equalalways` immediately triggers `wincmd =` in Neovim).
+local function with_locked_widths(fn, opts)
+  opts = opts or {}
+  local skip = opts.skip or {}
+  local lock_height = opts.lock_height == true
+  local saved_w, saved_h = {}, {}
+
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_is_valid(w) and not skip[w] and vim.api.nvim_win_get_config(w).relative == "" then
+      saved_w[w] = vim.api.nvim_get_option_value("winfixwidth", { scope = "local", win = w })
+      vim.api.nvim_set_option_value("winfixwidth", true, { scope = "local", win = w })
+      if lock_height then
+        saved_h[w] = vim.api.nvim_get_option_value("winfixheight", { scope = "local", win = w })
+        vim.api.nvim_set_option_value("winfixheight", true, { scope = "local", win = w })
+      end
+    end
+  end
+
+  local ok, err = pcall(fn)
+
+  for w, orig in pairs(saved_w) do
+    if vim.api.nvim_win_is_valid(w) then
+      vim.api.nvim_set_option_value("winfixwidth", orig, { scope = "local", win = w })
+    end
+  end
+  for w, orig in pairs(saved_h) do
+    if vim.api.nvim_win_is_valid(w) then
+      vim.api.nvim_set_option_value("winfixheight", orig, { scope = "local", win = w })
+    end
+  end
+
+  if not ok then
+    vim.notify("Terminal layout error: " .. tostring(err), vim.log.levels.WARN)
+  end
+end
+
+local function is_sidekick_buf(buf)
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then return false end
+  local ft = vim.bo[buf].filetype
+  local name = vim.api.nvim_buf_get_name(buf)
+  return ft == "sidekick"
+      or ft == "sidekick_terminal"
+      or vim.b[buf].sidekick_cli ~= nil
+      or string.match(name, "sidekick") ~= nil
+end
 
 local function get_terminal_wins()
   local term_wins = {}
-  for _, w in ipairs(vim.api.nvim_list_wins()) do
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     if vim.api.nvim_win_is_valid(w) then
       local config = vim.api.nvim_win_get_config(w)
       if config.relative == "" then
@@ -14,7 +60,7 @@ local function get_terminal_wins()
         if vim.api.nvim_buf_is_valid(b) then
           local ft = vim.bo[b].filetype
           local bt = vim.bo[b].buftype
-          if (bt == "terminal" or ft == "terminal") and ft ~= "sidekick" and ft ~= "sidekick_terminal" then
+          if (bt == "terminal" or ft == "terminal") and not is_sidekick_buf(b) then
             table.insert(term_wins, w)
           end
         end
@@ -22,6 +68,76 @@ local function get_terminal_wins()
     end
   end
   return term_wins
+end
+
+local function sync_terminal_heights(h)
+  if not h or h < 3 then return end
+  vim.g.last_term_height = h
+  local term_wins = get_terminal_wins()
+  if #term_wins == 0 then return end
+  with_locked_widths(function()
+    for _, w in ipairs(term_wins) do
+      if vim.api.nvim_win_is_valid(w) then
+        vim.api.nvim_win_set_height(w, h)
+      end
+    end
+  end)
+end
+
+-- Equalize split terminal widths in the current tabpage (only called when terminals are opened/closed)
+local function equalize_terminal_widths()
+  local term_wins = get_terminal_wins()
+  if #term_wins <= 1 then return end
+
+  table.sort(term_wins, function(a, b)
+    return vim.api.nvim_win_get_position(a)[2] < vim.api.nvim_win_get_position(b)[2]
+  end)
+
+  local total_w = 0
+  local widths = {}
+  for _, w in ipairs(term_wins) do
+    local w_val = vim.api.nvim_win_get_width(w)
+    total_w = total_w + w_val
+    table.insert(widths, w_val)
+  end
+
+  local base_w = math.floor(total_w / #term_wins)
+  local extra = total_w % #term_wins
+
+  local already_equal = true
+  for i, w_val in ipairs(widths) do
+    local target_w = base_w + (i <= extra and 1 or 0)
+    if w_val ~= target_w then
+      already_equal = false
+      break
+    end
+  end
+
+  if already_equal then return end
+
+  local skip = {}
+  for _, tw in ipairs(term_wins) do
+    skip[tw] = true
+  end
+
+  with_locked_widths(function()
+    for i, w in ipairs(term_wins) do
+      if vim.api.nvim_win_is_valid(w) then
+        local target_w = base_w + (i <= extra and 1 or 0)
+        vim.api.nvim_win_set_width(w, target_w)
+      end
+    end
+  end, { skip = skip })
+end
+
+-- Expose helpers for autocmds (e.g. TermClose)
+vim.g._snacks_equalize_terminals = function()
+  vim.schedule(function()
+    equalize_terminal_widths()
+    if vim.g.last_term_height then
+      sync_terminal_heights(vim.g.last_term_height)
+    end
+  end)
 end
 
 local function list_terminals()
@@ -139,9 +255,7 @@ function toggle_terminal(target_count)
 
   -- 1. Check if currently inside any terminal window (excluding Sidekick)
   local is_term_buf = (vim.bo[current_buf].buftype == "terminal" or ft == "terminal")
-      and ft ~= "sidekick"
-      and ft ~= "sidekick_terminal"
-      and vim.b[current_buf].sidekick_cli == nil
+      and not is_sidekick_buf(current_buf)
 
   if is_term_buf then
     local is_floating = vim.api.nvim_win_get_config(current_win).relative ~= ""
@@ -165,13 +279,14 @@ function toggle_terminal(target_count)
       -- Toggle off (close current split terminal window)
       if not explicit_count or (current_term_count and current_term_count == count) then
         local h = vim.api.nvim_win_get_height(current_win)
-        last_term_height = h
-        vim.api.nvim_win_close(current_win, true)
-        for _, w in ipairs(get_terminal_wins()) do
-          if vim.api.nvim_win_is_valid(w) then
-            vim.api.nvim_win_set_height(w, h)
-          end
-        end
+        vim.g.last_term_height = h
+        local skip = {}
+        for _, tw in ipairs(get_terminal_wins()) do skip[tw] = true end
+        with_locked_widths(function()
+          vim.api.nvim_win_close(current_win, true)
+        end, { skip = skip })
+        sync_terminal_heights(h)
+        equalize_terminal_widths()
         return
       end
 
@@ -179,7 +294,7 @@ function toggle_terminal(target_count)
       local target_buf = terminals[count]
       local target_win = nil
       if target_buf and vim.api.nvim_buf_is_valid(target_buf) then
-        for _, win in ipairs(vim.api.nvim_list_wins()) do
+        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
           if vim.api.nvim_win_get_buf(win) == target_buf then
             target_win = win
             break
@@ -188,10 +303,18 @@ function toggle_terminal(target_count)
       end
 
       if target_win then
-        -- Target terminal is already open elsewhere: focus it, then close current window
+        -- Target terminal is already open elsewhere in this tab: focus it, then close current window
+        local h = vim.api.nvim_win_get_height(current_win)
+        vim.g.last_term_height = h
         vim.api.nvim_set_current_win(target_win)
         vim.cmd("startinsert")
-        vim.api.nvim_win_close(current_win, true)
+        local skip = {}
+        for _, tw in ipairs(get_terminal_wins()) do skip[tw] = true end
+        with_locked_widths(function()
+          vim.api.nvim_win_close(current_win, true)
+        end, { skip = skip })
+        sync_terminal_heights(h)
+        equalize_terminal_widths()
         return
       else
         -- Target terminal is not open: REUSE current_win! Zero flicker, zero re-rendering!
@@ -212,31 +335,12 @@ function toggle_terminal(target_count)
     end
   end
 
-  -- Save layout and lock code window heights to prevent shifts
-  local locked_wins = {}
-  local open_term_wins = get_terminal_wins()
-  local any_term_open = (#open_term_wins > 0)
-
-  if any_term_open then
-    for _, win in ipairs(vim.api.nvim_list_wins()) do
-      local buf = vim.api.nvim_win_get_buf(win)
-      local win_ft = vim.bo[buf].filetype
-      local win_bt = vim.bo[buf].buftype
-      if win_bt ~= "terminal" and win_ft ~= "terminal" and win_ft ~= "sidekick" and win_ft ~= "sidekick_terminal" then
-        locked_wins[win] = vim.wo[win].winfixheight
-        vim.wo[win].winfixheight = true
-      end
-    end
-  else
-    last_win_layout = vim.fn.winrestcmd()
-  end
-
-  -- Find if terminal #count is currently open in any window
+  -- Find if terminal #count is currently open in any window of the current tabpage
   local term_buf = terminals[count]
   local term_win = nil
 
   if term_buf and vim.api.nvim_buf_is_valid(term_buf) then
-    for _, win in ipairs(vim.api.nvim_list_wins()) do
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
       if vim.api.nvim_win_get_buf(win) == term_buf then
         term_win = win
         break
@@ -248,223 +352,215 @@ function toggle_terminal(target_count)
     if not explicit_count or current_win == term_win then
       -- Target terminal #count is open and either no count was specified or it's the current window: close it (toggle off)
       local h = vim.api.nvim_win_get_height(term_win)
-      last_term_height = h
-      vim.api.nvim_win_close(term_win, true)
-      for _, w in ipairs(get_terminal_wins()) do
-        if vim.api.nvim_win_is_valid(w) then
-          vim.api.nvim_win_set_height(w, h)
-        end
-      end
-      for w, orig in pairs(locked_wins) do
-        if vim.api.nvim_win_is_valid(w) then
-          vim.wo[w].winfixheight = orig
-        end
-      end
+      vim.g.last_term_height = h
+      local skip = {}
+      for _, tw in ipairs(get_terminal_wins()) do skip[tw] = true end
+      with_locked_widths(function()
+        vim.api.nvim_win_close(term_win, true)
+      end, { skip = skip })
+      sync_terminal_heights(h)
+      equalize_terminal_widths()
       return
     else
-      -- Target terminal #count is open elsewhere and user specified an explicit count: focus it!
+      -- Target terminal #count is open elsewhere in this tab and user specified an explicit count: focus it!
       vim.api.nvim_set_current_win(term_win)
       vim.cmd("startinsert")
-      for w, orig in pairs(locked_wins) do
-        if vim.api.nvim_win_is_valid(w) then
-          vim.wo[w].winfixheight = orig
-        end
-      end
       return
     end
-  else
-    -- Terminal is closed, we want to open it.
-    -- If there is already an open terminal window, inherit its current height
-    local current_terms = get_terminal_wins()
-    if #current_terms > 0 then
-      last_term_height = vim.api.nvim_win_get_height(current_terms[1])
+  end
+
+  -- Terminal is closed in this tab, we want to open it.
+  local current_terms = get_terminal_wins()
+  local has_existing_terms = (#current_terms > 0)
+  if has_existing_terms then
+    vim.g.last_term_height = vim.api.nvim_win_get_height(current_terms[1])
+  end
+
+  -- Helper to configure a newly created split terminal window
+  local function setup_term_win(new_win)
+    vim.w[new_win].is_terminal_win = true
+    vim.wo[new_win].number = false
+    vim.wo[new_win].relativenumber = false
+    vim.wo[new_win].signcolumn = "no"
+    vim.wo[new_win].winfixheight = true
+
+    if term_buf and vim.api.nvim_buf_is_valid(term_buf) then
+      vim.api.nvim_win_set_buf(new_win, term_buf)
+    else
+      vim.api.nvim_win_call(new_win, function()
+        vim.cmd("terminal")
+      end)
+      term_buf = vim.api.nvim_win_get_buf(new_win)
+      terminals[count] = term_buf
+      vim.bo[term_buf].filetype = "terminal"
     end
 
-    -- 1. Check if Snacks Explorer is open
-    local explorer = snacks.picker.get({ source = "explorer" })[1]
-    local reopen_explorer = false
-    if explorer then
-      reopen_explorer = true
-      explorer:close()
-    end
+    vim.wo[new_win].winbar = " " .. count .. ": term "
+  end
 
-    -- 2. Check if Sidekick is open (bulletproof detection matching filetype, name, or terminal metadata)
-    local reopen_sidekick = false
-    if has_sidekick then
-      local sidekick_win = nil
-      for _, win in ipairs(vim.api.nvim_list_wins()) do
-        local buf = vim.api.nvim_win_get_buf(win)
-        local wft = vim.bo[buf].filetype
-        local name = vim.api.nvim_buf_get_name(buf)
-        if wft == "sidekick" or wft == "sidekick_terminal" or string.match(name, "sidekick") or vim.b[buf].sidekick_cli ~= nil then
-          sidekick_win = win
+  -- Case A: At least one bottom terminal is already open -> split directly beside it (no sidebar flicker!)
+  if has_existing_terms then
+    local open_terms = {}
+    for _, win in ipairs(current_terms) do
+      local buf = vim.api.nvim_win_get_buf(win)
+      local win_count = nil
+      for c, b in pairs(terminals) do
+        if b == buf then
+          win_count = c
           break
         end
       end
-      if sidekick_win then
-        reopen_sidekick = true
-        last_sidekick_width = vim.api.nvim_win_get_width(sidekick_win)
-        pcall(function()
-          sidekick_cli.hide()
-        end)
+      if win_count then
+        table.insert(open_terms, { win = win, count = win_count, x = vim.api.nvim_win_get_position(win)[2] })
       end
     end
+    table.sort(open_terms, function(a, b) return a.x < b.x end)
 
-    -- Schedule opening the terminal and reopening sidebars to let Neovim complete window closures
-    vim.schedule(function()
-      -- 3. Find all open terminal windows and their counts, sorted left to right
-      local open_terms = {}
-      for _, win in ipairs(get_terminal_wins()) do
-        local buf = vim.api.nvim_win_get_buf(win)
-        local win_count = nil
-        for c, b in pairs(terminals) do
-          if b == buf then
-            win_count = c
+    local target_win = current_terms[#current_terms]
+    local cmd = "rightbelow vertical split"
+    if #open_terms > 0 then
+      if count < open_terms[1].count then
+        target_win = open_terms[1].win
+        cmd = "leftabove vertical split"
+      elseif count > open_terms[#open_terms].count then
+        target_win = open_terms[#open_terms].win
+        cmd = "rightbelow vertical split"
+      else
+        target_win = open_terms[#open_terms].win
+        for i = 1, #open_terms - 1 do
+          if count > open_terms[i].count and count < open_terms[i + 1].count then
+            target_win = open_terms[i].win
             break
           end
         end
-        if win_count then
-          table.insert(open_terms, { win = win, count = win_count, x = vim.api.nvim_win_get_position(win)[2] })
-        end
       end
-      table.sort(open_terms, function(a, b) return a.x < b.x end)
+    end
 
-      -- 4. Create split for terminal in the correct relative position
-      local new_win
-      if #open_terms > 0 then
-        local target_win = nil
-        local cmd = nil
+    local new_win
+    local skip = {}
+    for _, tw in ipairs(current_terms) do skip[tw] = true end
+    with_locked_widths(function()
+      vim.api.nvim_set_current_win(target_win)
+      vim.cmd(cmd)
+      new_win = vim.api.nvim_get_current_win()
+      setup_term_win(new_win)
+    end, { skip = skip })
 
-        if count < open_terms[1].count then
-          target_win = open_terms[1].win
-          cmd = "leftabove vertical split"
-        elseif count > open_terms[#open_terms].count then
-          target_win = open_terms[#open_terms].win
-          cmd = "rightbelow vertical split"
-        else
-          for i = 1, #open_terms - 1 do
-            if count > open_terms[i].count and count < open_terms[i + 1].count then
-              target_win = open_terms[i].win
-              cmd = "rightbelow vertical split"
-              break
-            end
-          end
-          if not target_win then
-            target_win = open_terms[#open_terms].win
-            cmd = "rightbelow vertical split"
-          end
-        end
+    sync_terminal_heights(vim.g.last_term_height or math.floor(vim.o.lines * 0.3))
+    equalize_terminal_widths()
+    if new_win and vim.api.nvim_win_is_valid(new_win) then
+      vim.api.nvim_set_current_win(new_win)
+      vim.cmd("startinsert")
+    end
+    return
+  end
 
-        vim.api.nvim_set_current_win(target_win)
-        vim.cmd(cmd)
-        new_win = vim.api.nvim_get_current_win()
-      else
-        -- No existing terminal window, open a new bottom split
-        vim.cmd("botright split")
-        new_win = vim.api.nvim_get_current_win()
-        local h = last_term_height or math.floor(vim.o.lines * 0.3)
-        vim.api.nvim_win_set_height(new_win, h)
-        vim.wo[new_win].winfixheight = true
+  -- Case B: Opening the first bottom terminal in this tab.
+  -- Temporarily hide Explorer and Sidekick so the terminal docks beneath the code area,
+  -- while full-height sidebars stay docked left/right.
+  local explorer = snacks.picker.get({ source = "explorer" })[1]
+  local reopen_explorer = false
+  if explorer then
+    local exp_win = explorer.layout and explorer.layout.wins and explorer.layout.wins.list and explorer.layout.wins.list.win
+    if not exp_win or vim.tbl_contains(vim.api.nvim_tabpage_list_wins(0), exp_win) then
+      reopen_explorer = true
+      with_locked_widths(function()
+        explorer:close()
+      end, { skip = exp_win and { [exp_win] = true } or {} })
+    end
+  end
+
+  local reopen_sidekick = false
+  if has_sidekick then
+    local sidekick_win = nil
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      local buf = vim.api.nvim_win_get_buf(win)
+      if is_sidekick_buf(buf) then
+        sidekick_win = win
+        break
       end
+    end
+    if sidekick_win then
+      reopen_sidekick = true
+      vim.g.sidekick_last_width = vim.api.nvim_win_get_width(sidekick_win)
+      with_locked_widths(function()
+        pcall(function() sidekick_cli.hide() end)
+      end, { skip = { [sidekick_win] = true } })
+    end
+  end
 
-      -- Configure terminal window options
-      vim.w[new_win].is_terminal_win = true
-      vim.wo[new_win].number = false
-      vim.wo[new_win].relativenumber = false
-      vim.wo[new_win].signcolumn = "no"
-      vim.wo[new_win].winfixheight = true
+  vim.schedule(function()
+    local h = vim.g.last_term_height or math.floor(vim.o.lines * 0.3)
+    local new_win
 
-      if term_buf and vim.api.nvim_buf_is_valid(term_buf) then
-        -- Reuse existing terminal buffer
-        vim.api.nvim_win_set_buf(new_win, term_buf)
-      else
-        -- Create terminal process in the window and set filetype
-        vim.api.nvim_win_call(new_win, function()
-          vim.cmd("terminal")
-        end)
-        term_buf = vim.api.nvim_win_get_buf(new_win)
-        terminals[count] = term_buf
-        vim.bo[term_buf].filetype = "terminal"
-      end
+    with_locked_widths(function()
+      vim.cmd("botright split")
+      new_win = vim.api.nvim_get_current_win()
+      vim.api.nvim_win_set_height(new_win, h)
+      setup_term_win(new_win)
+    end)
 
-      -- Set winbar after the buffer is set to avoid Neovim resetting it
-      vim.wo[new_win].winbar = " " .. count .. ": term "
-
-      -- 5. Reopen Snacks Explorer if needed
-      if reopen_explorer then
+    if reopen_explorer then
+      with_locked_widths(function()
         snacks.explorer()
-        vim.schedule(function()
-          for _, win in ipairs(vim.api.nvim_list_wins()) do
+      end)
+    end
+
+    if reopen_sidekick and has_sidekick then
+      with_locked_widths(function()
+        pcall(function() sidekick_cli.show() end)
+      end)
+    end
+
+    local function finalize()
+      with_locked_widths(function()
+        if reopen_explorer then
+          for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
             local buf = vim.api.nvim_win_get_buf(win)
             if vim.bo[buf].filetype == "snacks_layout_box" then
-              vim.api.nvim_win_call(win, function()
-                vim.cmd("wincmd H")
-              end)
+              vim.api.nvim_win_call(win, function() vim.cmd("wincmd H") end)
               break
             end
           end
-        end)
-      end
+        end
 
-      -- 6. Reopen Sidekick if needed (FileType/BufWinEnter autocmd in autocmds.lua will position it, and we force it here as well)
-      if reopen_sidekick and has_sidekick then
-        pcall(function()
-          sidekick_cli.show()
-        end)
-        -- Scheduled fallback to force Sidekick to the far right and restore its width
-        vim.schedule(function()
-          for _, win in ipairs(vim.api.nvim_list_wins()) do
+        if reopen_sidekick then
+          for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
             local buf = vim.api.nvim_win_get_buf(win)
-            local wft = vim.bo[buf].filetype
-            if wft == "sidekick" or wft == "sidekick_terminal" or vim.b[buf].sidekick_cli ~= nil then
+            if is_sidekick_buf(buf) then
               vim.api.nvim_win_call(win, function()
                 vim.cmd("wincmd L")
-                local width = last_sidekick_width or 45
-                if not last_sidekick_width then
+                local width = vim.g.sidekick_last_width
+                if not width then
                   pcall(function()
-                    width = require("sidekick.config").cli.win.split.width or 45
+                    width = require("sidekick.config").cli.win.split.width
                   end)
                 end
-                vim.api.nvim_win_set_width(win, width)
+                vim.api.nvim_win_set_width(win, width or 40)
+                vim.w[win].sidekick_docked = true
               end)
               break
             end
           end
-        end)
-      end
-
-      -- 7. Focus back to terminal window
-      local function focus_term()
-        if vim.api.nvim_win_is_valid(new_win) then
-          vim.api.nvim_set_current_win(new_win)
-          vim.cmd("startinsert")
         end
-      end
+      end)
 
-      if reopen_explorer or reopen_sidekick then
-        vim.schedule(function()
-          vim.schedule(focus_term)
-        end)
-      else
-        focus_term()
-      end
+      sync_terminal_heights(h)
 
-      -- Enforce the saved height on all terminal windows before restoring equalalways
-      local h = last_term_height or math.floor(vim.o.lines * 0.3)
-      for _, w in ipairs(get_terminal_wins()) do
-        if vim.api.nvim_win_is_valid(w) then
-          vim.api.nvim_win_set_height(w, h)
-        end
+      if new_win and vim.api.nvim_win_is_valid(new_win) then
+        vim.api.nvim_set_current_win(new_win)
+        vim.cmd("startinsert")
       end
+    end
 
-      -- Restore original winfixheight settings on code windows
-      for w, orig in pairs(locked_wins) do
-        if vim.api.nvim_win_is_valid(w) then
-          vim.wo[w].winfixheight = orig
-        end
-      end
-    end)
-  end
+    if reopen_explorer or reopen_sidekick then
+      vim.schedule(function()
+        vim.schedule(finalize)
+      end)
+    else
+      finalize()
+    end
+  end)
 end
 
 -- Force winbar to display "count: term" for terminal windows (overriding dropbar or default layout modifications)
@@ -490,75 +586,7 @@ vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter", "BufWinEnter" }, {
   end,
 })
 
--- Equalize terminal widths whenever window layouts change to prevent any terminal from being squished to size 1
-local function equalize_terminal_widths()
-  local term_wins = get_terminal_wins()
-  if #term_wins <= 1 then return end
-
-  -- Sort left-to-right
-  table.sort(term_wins, function(a, b)
-    return vim.api.nvim_win_get_position(a)[2] < vim.api.nvim_win_get_position(b)[2]
-  end)
-
-  local total_w = 0
-  local widths = {}
-  for _, w in ipairs(term_wins) do
-    local w_val = vim.api.nvim_win_get_width(w)
-    total_w = total_w + w_val
-    table.insert(widths, w_val)
-  end
-
-  local base_w = math.floor(total_w / #term_wins)
-  local extra = total_w % #term_wins
-
-  local already_equal = true
-  for i, w_val in ipairs(widths) do
-    local target_w = base_w + (i <= extra and 1 or 0)
-    if w_val ~= target_w then
-      already_equal = false
-      break
-    end
-  end
-
-  if already_equal then return end
-
-  -- Temporarily lock other windows to prevent Neovim from stealing width from code windows
-  local saved_locks = {}
-  for _, w in ipairs(vim.api.nvim_list_wins()) do
-    local is_term_win = false
-    for _, tw in ipairs(term_wins) do
-      if tw == w then
-        is_term_win = true
-        break
-      end
-    end
-    if not is_term_win and vim.api.nvim_win_get_config(w).relative == "" then
-      saved_locks[w] = vim.api.nvim_get_option_value("winfixwidth", { scope = "local", win = w })
-      vim.api.nvim_set_option_value("winfixwidth", true, { scope = "local", win = w })
-    end
-  end
-
-  for i, w in ipairs(term_wins) do
-    local target_w = base_w + (i <= extra and 1 or 0)
-    vim.api.nvim_win_set_width(w, target_w)
-  end
-
-  -- Restore original winfixwidth values
-  for w, orig in pairs(saved_locks) do
-    if vim.api.nvim_win_is_valid(w) then
-      vim.api.nvim_set_option_value("winfixwidth", orig, { scope = "local", win = w })
-    end
-  end
-end
-
-vim.api.nvim_create_autocmd({ "BufWinEnter", "BufWinLeave", "WinClosed", "WinNew", "VimResized" }, {
-  group = vim.api.nvim_create_augroup("terminal-equalize-widths", { clear = true }),
-  callback = function()
-    vim.schedule(equalize_terminal_widths)
-  end,
-})
-
--- Save terminal window height when it leaves or closes, so we remember it
+-- Save terminal window height when leaving/closing a split terminal, and clean up exited terminal refs
 vim.api.nvim_create_autocmd("BufWinLeave", {
   group = vim.api.nvim_create_augroup("terminal-save-height", { clear = true }),
   callback = function(args)
@@ -566,21 +594,28 @@ vim.api.nvim_create_autocmd("BufWinLeave", {
     if not vim.api.nvim_buf_is_valid(buf) then return end
     local ft = vim.bo[buf].filetype
     local bt = vim.bo[buf].buftype
-    if (bt == "terminal" or ft == "terminal") and ft ~= "sidekick" and ft ~= "sidekick_terminal" then
+    if (bt == "terminal" or ft == "terminal") and not is_sidekick_buf(buf) then
       local win = vim.fn.bufwinid(buf)
       if win ~= -1 and vim.api.nvim_win_is_valid(win) then
         local config = vim.api.nvim_win_get_config(win)
         if config.relative == "" then
-          last_term_height = vim.api.nvim_win_get_height(win)
+          local h = vim.api.nvim_win_get_height(win)
+          if h >= 3 then
+            vim.g.last_term_height = h
+          end
         end
       end
+    end
+  end,
+})
 
-      -- If all terminal windows are closed, restore the layout
-      vim.schedule(function()
-        if #get_terminal_wins() == 0 and last_win_layout then
-          pcall(function() vim.cmd(last_win_layout) end)
-        end
-      end)
+vim.api.nvim_create_autocmd("BufWipeout", {
+  group = vim.api.nvim_create_augroup("terminal-cleanup-map", { clear = true }),
+  callback = function(args)
+    for count, tbuf in pairs(terminals) do
+      if tbuf == args.buf then
+        terminals[count] = nil
+      end
     end
   end,
 })
@@ -713,7 +748,7 @@ return {
         win = {
           position = "bottom",
           relative = "editor",
-          height = 0.33,
+          height = 0.3,
         },
       },
 

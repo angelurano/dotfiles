@@ -105,20 +105,38 @@ vim.api.nvim_create_autocmd("TermOpen", {
 })
 
 vim.api.nvim_create_autocmd("BufWinEnter", {
-  desc = "Automatically position Sidekick at the far right with full height",
+  desc = "Automatically position Sidekick at the far right with full height on first open",
   callback = function(ev)
     if vim.bo[ev.buf].filetype == "sidekick_terminal" then
       vim.schedule(function()
-        for _, win in ipairs(vim.api.nvim_list_wins()) do
+        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
           if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == ev.buf then
-            vim.api.nvim_win_call(win, function()
+            if vim.w[win].sidekick_docked then
+              break
+            end
+            local saved_w = {}
+            for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+              if w ~= win and vim.api.nvim_win_get_config(w).relative == "" then
+                saved_w[w] = vim.api.nvim_get_option_value("winfixwidth", { scope = "local", win = w })
+                vim.api.nvim_set_option_value("winfixwidth", true, { scope = "local", win = w })
+              end
+            end
+            pcall(vim.api.nvim_win_call, win, function()
               vim.cmd("wincmd L")
-              local width = 45
-              pcall(function()
-                width = require("sidekick.config").cli.win.split.width or 45
-              end)
-              vim.api.nvim_win_set_width(win, width)
+              local width = vim.g.sidekick_last_width
+              if not width then
+                pcall(function()
+                  width = require("sidekick.config").cli.win.split.width
+                end)
+              end
+              vim.api.nvim_win_set_width(win, width or 40)
+              vim.w[win].sidekick_docked = true
             end)
+            for w, orig in pairs(saved_w) do
+              if vim.api.nvim_win_is_valid(w) then
+                vim.api.nvim_set_option_value("winfixwidth", orig, { scope = "local", win = w })
+              end
+            end
             break
           end
         end
@@ -128,13 +146,52 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
 })
 
 vim.api.nvim_create_autocmd("TermClose", {
-  desc = "Automatically close terminal windows when the process exits",
+  desc = "Automatically close terminal windows when the process exits without distorting splits",
   group = vim.api.nvim_create_augroup("terminal-close", { clear = true }),
   callback = function(args)
+    local to_close = {}
     for _, win in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == args.buf then
+        to_close[win] = true
+      end
+    end
+    if not next(to_close) then return end
+
+    local saved_w = {}
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      if not to_close[w] and vim.api.nvim_win_get_config(w).relative == "" then
+        local b = vim.api.nvim_win_get_buf(w)
+        local is_term = vim.bo[b].buftype == "terminal" or vim.bo[b].filetype == "terminal"
+        if not is_term then
+          saved_w[w] = vim.api.nvim_get_option_value("winfixwidth", { scope = "local", win = w })
+          vim.api.nvim_set_option_value("winfixwidth", true, { scope = "local", win = w })
+        end
+      end
+    end
+
+    for win in pairs(to_close) do
+      if vim.api.nvim_win_is_valid(win) then
         pcall(vim.api.nvim_win_close, win, true)
       end
+    end
+
+    for w, orig in pairs(saved_w) do
+      if vim.api.nvim_win_is_valid(w) then
+        vim.api.nvim_set_option_value("winfixwidth", orig, { scope = "local", win = w })
+      end
+    end
+
+    local ft = vim.api.nvim_buf_is_valid(args.buf) and vim.bo[args.buf].filetype or ""
+    if ft ~= "sidekick" and ft ~= "sidekick_terminal" and not (vim.api.nvim_buf_is_valid(args.buf) and vim.b[args.buf].sidekick_cli ~= nil) then
+      vim.schedule(function()
+        if vim.api.nvim_buf_is_valid(args.buf) then
+          pcall(vim.api.nvim_buf_delete, args.buf, { force = true })
+        end
+      end)
+    end
+
+    if type(vim.g._snacks_equalize_terminals) == "function" then
+      vim.g._snacks_equalize_terminals()
     end
   end,
 })

@@ -51,15 +51,44 @@ local function resize(dir)
     local current_win = vim.api.nvim_get_current_win()
     local current_winnr = vim.fn.winnr()
 
-    -- Helper: lock all windows except the two involved, forcing them to winfixwidth/winfixheight = false
-    local function lock_all_except(w1, w2, prop)
+    local function is_sidekick(win)
+      if not win or not vim.api.nvim_win_is_valid(win) then return false end
+      local buf = vim.api.nvim_win_get_buf(win)
+      local ft = vim.bo[buf].filetype
+      return ft == "sidekick" or ft == "sidekick_terminal" or vim.b[buf].sidekick_cli ~= nil
+    end
+
+    local function is_term(win)
+      if not win or not vim.api.nvim_win_is_valid(win) then return false end
+      if is_sidekick(win) then return false end
+      if vim.api.nvim_win_get_config(win).relative ~= "" then return false end
+      local buf = vim.api.nvim_win_get_buf(win)
+      local ft = vim.bo[buf].filetype
+      local bt = vim.bo[buf].buftype
+      return ft == "terminal" or bt == "terminal"
+    end
+
+    local function get_tab_terms()
+      local res = {}
+      for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        if is_term(w) then
+          table.insert(res, w)
+        end
+      end
+      return res
+    end
+
+    -- Helper: lock all windows in current tabpage except unlocked set
+    local function lock_all_except(unlocked_set, prop)
       local saved = {}
-      for _, w in ipairs(vim.api.nvim_list_wins()) do
-        saved[w] = vim.api.nvim_get_option_value(prop, { scope = "local", win = w })
-        if w ~= w1 and w ~= w2 then
-          vim.api.nvim_set_option_value(prop, true, { scope = "local", win = w })
-        else
-          vim.api.nvim_set_option_value(prop, false, { scope = "local", win = w })
+      for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        if vim.api.nvim_win_get_config(w).relative == "" then
+          saved[w] = vim.api.nvim_get_option_value(prop, { scope = "local", win = w })
+          if unlocked_set[w] then
+            vim.api.nvim_set_option_value(prop, false, { scope = "local", win = w })
+          else
+            vim.api.nvim_set_option_value(prop, true, { scope = "local", win = w })
+          end
         end
       end
       return saved
@@ -73,28 +102,28 @@ local function resize(dir)
       end
     end
 
-    local function is_term(win)
-      if not win or not vim.api.nvim_win_is_valid(win) then return false end
-      local buf = vim.api.nvim_win_get_buf(win)
-      local ft = vim.bo[buf].filetype
-      local bt = vim.bo[buf].buftype
-      return ft == "terminal" or bt == "terminal"
-    end
-
-    -- Reusable save-lock-resize-restore-fallback logic
-    local function perform_locked_resize(prop, current, target, step, should_shrink)
+    -- Reusable save-lock-resize-restore-fallback logic (scoped to current tabpage)
+    local function perform_locked_resize(prop, current, target, step, should_shrink, extra_unlocked)
       local is_width = (prop == "winfixwidth")
       local get_size = is_width and vim.api.nvim_win_get_width or vim.api.nvim_win_get_height
       local set_size = is_width and vim.api.nvim_win_set_width or vim.api.nvim_win_set_height
 
-      -- Save all sizes before attempting lock-all
       local all_sizes = {}
-      for _, w in ipairs(vim.api.nvim_list_wins()) do
-        all_sizes[w] = get_size(w)
+      for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        if vim.api.nvim_win_get_config(w).relative == "" then
+          all_sizes[w] = get_size(w)
+        end
+      end
+
+      local unlocked = { [current] = true, [target] = true }
+      if extra_unlocked then
+        for _, w in ipairs(extra_unlocked) do
+          unlocked[w] = true
+        end
       end
 
       local before_cur = all_sizes[current]
-      local saved = lock_all_except(current, target, prop)
+      local saved = lock_all_except(unlocked, prop)
 
       local target_size = get_size(target)
       if should_shrink then
@@ -131,7 +160,6 @@ local function resize(dir)
       local left_win = has_left and vim.fn.win_getid(left_winnr) or nil
       local right_win = has_right and vim.fn.win_getid(right_winnr) or nil
 
-      -- 1. Decide which boundary window to target
       local target_win = nil
       local is_left_boundary = false
 
@@ -153,11 +181,17 @@ local function resize(dir)
         end
       end
 
-      -- 2. Apply absolute directional resize
       if target_win then
         local is_left_dir = (dir == "h" or dir == "S-h")
         local should_shrink = (is_left_dir == is_left_boundary)
         perform_locked_resize("winfixwidth", current_win, target_win, step, should_shrink)
+
+        -- Remember custom Sidekick width if either involved window is Sidekick
+        if is_sidekick(current_win) then
+          vim.g.sidekick_last_width = vim.api.nvim_win_get_width(current_win)
+        elseif is_sidekick(target_win) then
+          vim.g.sidekick_last_width = vim.api.nvim_win_get_width(target_win)
+        end
       end
     elseif dir == "j" or dir == "k" or dir == "S-j" or dir == "S-k" then
       local step = 1
@@ -168,22 +202,34 @@ local function resize(dir)
 
       local up_win = has_up and vim.fn.win_getid(up_winnr) or nil
       local down_win = has_down and vim.fn.win_getid(down_winnr) or nil
+      local tab_terms = get_tab_terms()
 
       if is_term(current_win) then
         local target_vwin = up_win or down_win
         if target_vwin then
           local should_shrink = (dir == "j" or dir == "S-j")
-          perform_locked_resize("winfixheight", target_vwin, current_win, step, should_shrink)
+          -- Unlock all sibling bottom terminals so the entire bottom row resizes cleanly together
+          perform_locked_resize("winfixheight", target_vwin, current_win, step, should_shrink, tab_terms)
         else
           local h = vim.api.nvim_win_get_height(current_win)
-          if dir == "k" then
+          if dir == "k" or dir == "S-k" then
             vim.api.nvim_win_set_height(current_win, h + step)
           else
-            vim.api.nvim_win_set_height(current_win, math.max(1, h - step))
+            vim.api.nvim_win_set_height(current_win, math.max(3, h - step))
+          end
+        end
+        if vim.api.nvim_win_is_valid(current_win) then
+          local new_h = vim.api.nvim_win_get_height(current_win)
+          if new_h >= 3 then
+            vim.g.last_term_height = new_h
+          end
+          for _, tw in ipairs(tab_terms) do
+            if vim.api.nvim_win_is_valid(tw) then
+              vim.api.nvim_win_set_height(tw, new_h)
+            end
           end
         end
       else
-        -- Focused in code window.
         local target_win = nil
         local is_top_boundary = false
 
@@ -208,7 +254,19 @@ local function resize(dir)
         if target_win then
           local is_up_dir = (dir == "k" or dir == "S-k")
           local should_shrink = (is_up_dir == is_top_boundary)
-          perform_locked_resize("winfixheight", current_win, target_win, step, should_shrink)
+          local extra = is_term(target_win) and tab_terms or nil
+          perform_locked_resize("winfixheight", current_win, target_win, step, should_shrink, extra)
+          if is_term(target_win) and vim.api.nvim_win_is_valid(target_win) then
+            local new_h = vim.api.nvim_win_get_height(target_win)
+            if new_h >= 3 then
+              vim.g.last_term_height = new_h
+            end
+            for _, tw in ipairs(tab_terms) do
+              if vim.api.nvim_win_is_valid(tw) then
+                vim.api.nvim_win_set_height(tw, new_h)
+              end
+            end
+          end
         end
       end
     end

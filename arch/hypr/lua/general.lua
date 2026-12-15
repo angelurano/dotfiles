@@ -105,3 +105,13 @@ hl.gesture({
     direction = "horizontal",
     action    = "workspace",
 })
+
+-- Prevent DualShock 4 touchpad from hijacking the Hyprland desktop mouse cursor (games still read evdev/hidraw directly)
+hl.device({
+    name    = "sony-interactive-entertainment-wireless-controller-touchpad",
+    enabled = false,
+})
+hl.device({
+    name    = "wireless-controller-touchpad",
+    enabled = false,
+})

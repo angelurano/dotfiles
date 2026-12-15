@@ -4,6 +4,13 @@
   inputs,
   ...
 }:
+let
+  # Fallback native runtime libraries needed by pyzmq/jupyter outside a project devenv
+  notebookLibPath = pkgs.lib.makeLibraryPath [
+    pkgs.stdenv.cc.cc.lib
+    pkgs.zlib
+  ];
+in
 {
   xdg.enable = true;
   home.preferXdgDirectories = true;
@@ -29,9 +36,64 @@
     bun
     nodejs_24
     python314
+    uv
+    python314Packages.jupytext
 
-    (writeShellScriptBin "xdg-open" ''
-      exec wsl-open "$@"
+    (writeScriptBin "xdg-open" ''
+      #!${pkgs.python314}/bin/python3
+      import os, socket, sys
+      from urllib.parse import urlparse
+
+      if len(sys.argv) >= 2:
+          target = sys.argv[1]
+          parsed = urlparse(target)
+          if (
+              parsed.scheme in ("http", "https")
+              and parsed.netloc
+              and not any(ord(c) <= 32 or ord(c) == 127 for c in target)
+          ):
+              runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+              sock_path = os.path.join(runtime_dir, "open.sock")
+              try:
+                  with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                      s.settimeout(3)
+                      s.connect(sock_path)
+                      s.sendall((target + "\n").encode("utf-8"))
+                      s.shutdown(socket.SHUT_WR)
+                      resp = s.recv(64)
+                  if resp.startswith(b"OK"):
+                      sys.exit(0)
+              except OSError:
+                  pass
+
+      os.execvp("wsl-open", ["wsl-open", *sys.argv[1:]])
+    '')
+
+    (writeShellScriptBin "mlab" ''
+      set -euo pipefail
+      export LD_LIBRARY_PATH="''${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${notebookLibPath}"
+      port="''${MLAB_PORT:-2718}"
+      target="."
+      if [ "$#" -gt 0 ] && [ "''${1#-}" = "$1" ]; then
+        target="$1"
+        shift
+      fi
+      if [ -n "''${VIRTUAL_ENV:-}" ] || [ -f "pyproject.toml" ]; then
+        exec uv run --with marimo marimo edit "$target" --watch --headless --no-token --host 127.0.0.1 --port "$port" "$@"
+      else
+        exec uvx marimo edit "$target" --watch --headless --no-token --host 127.0.0.1 --port "$port" "$@"
+      fi
+    '')
+
+    (writeShellScriptBin "jlab" ''
+      set -euo pipefail
+      export LD_LIBRARY_PATH="''${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${notebookLibPath}"
+      port="''${JLAB_PORT:-8888}"
+      if [ -n "''${VIRTUAL_ENV:-}" ] || [ -f "pyproject.toml" ]; then
+        exec uv run --with jupyterlab --with jupytext jupyter-lab --no-browser --ServerApp.ip=127.0.0.1 --ServerApp.port="$port" --IdentityProvider.token="" "$@"
+      else
+        exec uvx --from jupyterlab --with jupytext jupyter-lab --no-browser --ServerApp.ip=127.0.0.1 --ServerApp.port="$port" --IdentityProvider.token="" "$@"
+      fi
     '')
 
     (writeScriptBin "sudo-askpass" ''
@@ -171,7 +233,7 @@
   ];
 
   home.sessionVariables = {
-    BROWSER = "brave";
+    BROWSER = "xdg-open";
   };
 
   home.sessionVariablesExtra = ''

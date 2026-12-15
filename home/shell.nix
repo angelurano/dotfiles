@@ -19,7 +19,6 @@
     man = "BAT_THEME='Monokai Extended' batman";
     cat = "bat --paging=never";
     tree = "eza --tree --icons --git --group-directories-first";
-    xdg-open = "wsl-open";
   };
 
   home.sessionVariables = {

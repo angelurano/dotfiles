@@ -6,6 +6,22 @@ return {
     init = function()
       vim.g.mkdp_echo_preview_url = 1
 
+      -- Use a predictable port on WSL/SSH so SSH LocalForward reaches the preview server
+      if vim.fn.has("wsl") == 1 or vim.env.SSH_CONNECTION ~= nil then
+        vim.g.mkdp_port = vim.env.MKDP_PORT or "8765"
+      end
+
+      -- Bypass markdown-preview's WSL -> cmd.exe override so our xdg-open bridge
+      -- (open.sock -> Arch browser, with wsl-open fallback on Windows) is always used on Unix.
+      if vim.fn.has("unix") == 1 and vim.fn.executable("xdg-open") == 1 then
+        vim.cmd([[
+          function! OpenMarkdownPreviewUrl(url) abort
+            call jobstart(['xdg-open', a:url], {'detach': v:true})
+          endfunction
+        ]])
+        vim.g.mkdp_browserfunc = "OpenMarkdownPreviewUrl"
+      end
+
       -- Check if the precompiled binary is installed
       local plugin_dir = vim.fn.stdpath("data") .. "/lazy/markdown-preview.nvim"
       local bin_dir = plugin_dir .. "/app/bin"

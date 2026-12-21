@@ -25,6 +25,14 @@ hl.on("hyprland.start", function()
         T.uwsm_cmd("~/.config/hypr/scripts/yorha-display.sh init", "b")
     )
 
+    -- Sync USB MIDI piano state and launch passive sound hotplug watcher
+    hl.exec_cmd(
+        T.uwsm_cmd("~/.config/hypr/scripts/piano-ctl.sh init", "b")
+    )
+    hl.exec_cmd(
+        T.uwsm_cmd("~/.config/hypr/scripts/piano-watch.sh", "b")
+    )
+
     -- Start Wayland Overlay Bar (wob) listener for volume & brightness OSD
     hl.exec_cmd(
         T.uwsm_cmd("~/.config/hypr/scripts/yorha-osd.sh ensure", "b")

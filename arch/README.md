@@ -17,6 +17,14 @@ sudo pacman -S --needed \
   earlyoom pacman-contrib udiskie udisks2 exfatprogs
 ```
 
+### Optional — USB MIDI Piano (Low-Latency PipeWire Audio)
+
+```bash
+sudo pacman -S --needed \
+  fluidsynth soundfont-fluid dexed-standalone qpwgraph pipewire-alsa realtime-privileges
+sudo usermod -aG realtime "$USER"   # log out/in for realtime audio limits
+```
+
 ---
 
 ## 2. Deployment (GNU Stow)
@@ -34,6 +42,8 @@ mkdir -p \
   ~/.config/wob \
   ~/.config/gtk-3.0 \
   ~/.config/gtk-4.0 \
+  ~/.config/pipewire/jack.conf.d \
+  ~/.config/wireplumber/wireplumber.conf.d \
   ~/.config/herdr/plugins/config/tdi.worktree-setup
 ```
 
@@ -85,7 +95,7 @@ systemctl --user enable \
 | `SUPER + Q` | Close active window |
 | `SUPER + Space` / `SUPER + D` | Application launcher (`rofi -show drun`) |
 | `SUPER + Tab` | Window switcher (`rofi -show window`) |
-| `SUPER + Escape` | System menu (`Display Mode`, `HDMI`, `Network`, `Wi-Fi Portal`, `Audio`, `Bluetooth`, `USB`, `Status Monitor`, `Lock`, power) |
+| `SUPER + Escape` | System menu (`Display Mode`, `HDMI`, `Piano / MIDI`, `Network`, `Wi-Fi Portal`, `Audio`, `Bluetooth`, `USB`, `Status Monitor`, `Lock`, power) |
 | `SUPER + CTRL + L` | Lock screen (`loginctl lock-session` / `hyprlock`) |
 | `CTRL + Shift + Escape` | Floating `btop` system monitor |
 | `SUPER + Shift + T` | Toggle **Day** / **Night** theme |
@@ -110,6 +120,7 @@ systemctl --user enable \
 ### Waybar Controls
 * **Left accent bar** → Application launcher (`rofi -show drun`).
 * **`[ DAY ]` / `[ NIGHT ]`** → Toggle Day/Night theme.
+* **`■ PIANO`** *(when a USB MIDI keyboard is connected)* → Click for Piano / MIDI menu (`Acoustic Piano`, `Dexed`, `USB Speaker`, `USB Audio Input`); right-click toggles ON / OFF.
 * **`■ HDMI`** *(when an external display is connected)* → Click for Display menu; right-click toggles HDMI audio.
 * **`NET` / `BT` / `CPU` / `MEM` / `VOL`** → Floating `impala`, `bluetui`, `btop`, `wiremix` (right-click `VOL` toggles mute).
 * **`■ SYSTEM`** → System operations menu.

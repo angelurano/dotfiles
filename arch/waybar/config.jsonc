@@ -13,6 +13,7 @@
     ],
     "modules-right": [
         "custom/theme",
+        "custom/piano",
         "custom/display",
         "cpu",
         "memory",
@@ -66,6 +67,14 @@
         "interval": "once",
         "signal": 8,
         "on-click": "~/.config/hypr/scripts/theme.sh toggle"
+    },
+    "custom/piano": {
+        "exec": "~/.config/hypr/scripts/piano-ctl.sh status",
+        "return-type": "json",
+        "interval": "once",
+        "signal": 10,
+        "on-click": "~/.config/hypr/scripts/piano-ctl.sh menu",
+        "on-click-right": "~/.config/hypr/scripts/piano-ctl.sh toggle"
     },
     "custom/display": {
         "exec": "~/.config/hypr/scripts/yorha-display.sh status",

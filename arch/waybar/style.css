@@ -144,6 +144,7 @@ tooltip label {
 
 /* ── Telemetry Modules: Crisp 14x14 Square SVG Badge + Value + Hover Inversion ── */
 #custom-theme,
+#custom-piano,
 #custom-display,
 #cpu,
 #memory,
@@ -170,6 +171,7 @@ tooltip label {
 }
 
 /* Collapse empty modules so no orphan square icon appears when disabled */
+#custom-piano.disconnected,
 #custom-display.disconnected,
 #bluetooth.disabled,
 #bluetooth.off {
@@ -196,6 +198,17 @@ tooltip label {
 }
 #custom-display.connected:hover {
     background-image: url("icons/display-hover.svg"), linear-gradient(90deg, @primary_dark 50%, alpha(@bg_muted, 0.42) 50%);
+}
+#custom-piano {
+    background-image: url("icons/piano.svg"), linear-gradient(90deg, @primary_dark 50%, alpha(@bg_muted, 0.42) 50%);
+}
+#custom-piano:hover {
+    background-image: url("icons/piano-hover.svg"), linear-gradient(90deg, @primary_dark 50%, alpha(@bg_muted, 0.42) 50%);
+}
+#custom-piano.active {
+    border-top-color: @olive;
+    border-bottom-color: @olive;
+    font-weight: 600;
 }
 
 #cpu {
@@ -268,6 +281,8 @@ tooltip label {
 }
 
 #custom-theme:hover,
+#custom-piano:hover,
+#custom-piano.active:hover,
 #custom-display.connected:hover,
 #cpu:hover,
 #memory:hover,

@@ -6,6 +6,7 @@ CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 options=(
     "■  Display Mode (Day / Night)"
     "■  Displays / HDMI"
+    "■  Piano / MIDI"
     "■  Network"
     "■  Wi-Fi Portal Login"
     "■  Audio"
@@ -105,6 +106,9 @@ usb_menu() {
 case "$choice" in
     *"Displays / HDMI"*)
         exec "$CFG_DIR/hypr/scripts/yorha-display.sh" menu
+        ;;
+    *"Piano / MIDI"*)
+        exec "$CFG_DIR/hypr/scripts/piano-ctl.sh" menu
         ;;
     *"Display Mode"*)
         exec "$CFG_DIR/hypr/scripts/theme.sh" toggle

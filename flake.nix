@@ -78,6 +78,7 @@
           ./home/git.nix
           ./home/nvim.nix
           ./home/node.nix
+          ./home/ai.nix
         ];
       };
 

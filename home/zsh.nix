@@ -81,13 +81,12 @@ in
       (lib.mkOrder 851 ''
         source ${zoxideInit}
 
-        # Completion & navigation ergonomics (replaces oh-my-zsh core libs at ~0ms)
         setopt AUTO_CD AUTO_PUSHD PUSHD_IGNORE_DUPS PUSHD_MINUS INTERACTIVE_COMMENTS
         zstyle ':completion:*' menu select
         zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*' 'l:|=* r:|=*'
         zstyle ':completion:*' list-colors "''${(s.:.)LS_COLORS}"
 
-        # Keybindings (must run before zsh-syntax-highlighting wraps ZLE widgets)
+        # Must run before zsh-syntax-highlighting wraps ZLE widgets
         bindkey -e
         autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
         zle -N up-line-or-beginning-search
@@ -107,7 +106,6 @@ in
         bindkey '^[[1;5D' backward-word
         bindkey '^[[Z' reverse-menu-complete
 
-        # Standalone oh-my-zsh git plugin (keeps gst/gco/gp/ggpush/... without loading OMZ framework)
         git_current_branch() {
           local ref
           ref=$(command git symbolic-ref --quiet HEAD 2>/dev/null)
@@ -120,7 +118,6 @@ in
         }
         source ${pkgs.oh-my-zsh}/share/oh-my-zsh/plugins/git/git.plugin.zsh
 
-        # Pre-built oh-my-posh & direnv hooks (zero Go/binary fork on shell startup)
         export POSH_SESSION_ID="$(</proc/sys/kernel/random/uuid)"
         export POSH_CONFIG="${config.xdg.configHome}/ohmyposh/conf.toml"
         source ${ompInit}
@@ -200,7 +197,6 @@ in
               _cnf_show_status "Searching packages..."
             fi
 
-            # Launch APT and Nix lookups concurrently
             if (( $+commands[apt-cache] )); then
               apt-cache show "$cmd" >/dev/null 2>&1 &
               apt_pid=$!
@@ -211,7 +207,6 @@ in
               nix_pid=$!
             fi
 
-            # 1. APT finishes quickly (~30-135ms): print immediately while nix-locate runs
             if [[ -n "$apt_pid" ]]; then
               wait "$apt_pid" 2>/dev/null
               local apt_rc=$?
@@ -227,7 +222,6 @@ in
               fi
             fi
 
-            # 2. Wait for nix-locate (already running in parallel)
             local -a nix_packages=()
             if [[ -n "$nix_pid" ]]; then
               wait "$nix_pid" 2>/dev/null
@@ -250,7 +244,6 @@ in
               fi
             fi
 
-            # 3. Classify Nix matches against local nixpkgs (stable) vs unstable
             if (( ''${#nix_packages[@]} > 0 )); then
               local max_display=5
               local max_check=15
@@ -313,7 +306,6 @@ in
                       fi
                     done
 
-                    # Check local unstable only when displayed slots aren't already filled by stable nixpkgs
                     if (( ''${#non_stable[@]} > 0 && ''${#stable_pkgs[@]} < max_display )); then
                       _cnf_to_nix_list "''${non_stable[@]}"
                       local unstable_list="$REPLY"

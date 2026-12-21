@@ -22,7 +22,7 @@ in
 
     # git and gh in ./git.nix via programs.git and programs.gh
     # fastfetch, fzf, bat, direnv, yazi, fd, ripgrep, jq, and oh-my-posh in ./shell.nix via programs.*
-    # oh-my-zsh in ./zsh.nix via programs.zsh.oh-my-zsh
+    # uv, mcp servers, antigravity-cli and opencode in ./ai.nix via programs.*
     eza
     wget
     xh
@@ -36,7 +36,6 @@ in
     bun
     nodejs_24
     python314
-    uv
     python314Packages.jupytext
 
     (writeScriptBin "xdg-open" ''
@@ -201,9 +200,6 @@ in
     nixfmt
 
     unstable.herdr
-
-    llm-pkgs.antigravity-cli
-    llm-pkgs.opencode
   ];
 
   nix = {

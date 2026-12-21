@@ -34,7 +34,7 @@ graph LR
 | **`common/`** | Arch, WSL2, Windows | Stow / Home Manager / `Sync-Dotfiles` | [`nvim`](common/nvim/README.md), [`herdr`](common/herdr/README.md), `ohmyposh`, `yazi`, `git` |
 | **`arch/`** | Arch Linux + Hyprland | GNU Stow (`stow -d ~/dotfiles -t ~/.config common arch`) | [`hypr`, `waybar`, `rofi`, `mako`, `kitty`, `zsh`, `swayimg`, `yazi`, `uwsm`](arch/README.md) |
 | **`windows/`** | Windows 11 Host | PowerShell `Sync-Dotfiles` | `powershell`, `wezterm`, `winfetch` |
-| **`home/`** | WSL2 (Debian 13) | Nix Flake (`26.11`) + Home Manager (`home-manager switch`) | Declarative packages, pinned `nix.registry`/`NIX_PATH`, automatic `nix.gc`, XDG env, Zsh, Git, Neovim & Herdr links |
+| **`home/`** | WSL2 (Debian 13) | Nix Flake (`26.11`) + Home Manager (`home-manager switch`) | Declarative packages, pinned `nix.registry`/`NIX_PATH`, AI/MCP tools (`home/ai.nix`), automatic `nix.gc`, XDG env, Zsh, Git, Neovim & Herdr links |
 | **`templates/`** | WSL2 / Nix Projects | `nix flake init -t dotfiles#<template>` | Lightweight `devenv` project templates (`bun`, `c`, `cpp`, `node`, `python`) |
 
 ### Module Guides
@@ -120,6 +120,12 @@ Home Manager ([home/home.nix](home/home.nix)) pins both the user flake registry 
     , -F unstable <cmd>
     ```
 *   **Async `command_not_found_handler` (Zsh):** When an unknown command is typed in Zsh ([home/zsh.nix](home/zsh.nix)), Debian APT (`apt-cache`) and Nix (`nix-locate`) are queried concurrently with a live cancelable status line (`Ctrl-C` immediately terminates background lookups). APT matches print as soon as they finish, and Nix matches are checked offline against local `nixpkgs` vs `unstable` so `, -F unstable <cmd>` and `nix shell unstable#<pkg>` are suggested automatically when needed.
+
+### Declarative AI CLIs, MCP Servers & `uv tool` ([home/ai.nix](home/ai.nix))
+
+*   **Shared MCPs (`programs.mcp.servers`):** `nixos` (`mcp-nixos`), `playwright` (`playwright-mcp --headless`), `context7` (`context7-mcp`), `notebooklm-mcp`, and `notion` (`https://mcp.notion.com/mcp`) are declared once with `mutableSettings = false` and propagated to both **Antigravity CLI** (`~/.gemini/config/mcp_config.json`) and **OpenCode** (`~/.config/opencode/opencode.json`).
+*   **Client-specific MCPs & CLIs:** `fetch` (`mcp-server-fetch`) is scoped to `programs.opencode.settings.mcp`, and `mcp-remote` lives in `PATH`. Authenticate Notion on OpenCode when needed via `opencode mcp auth notion`.
+*   **Declarative `uv` tools (`programs.uv`):** `notebooklm-mcp-cli` (`nlm` / `notebooklm-mcp`) is installed and upgraded on every `home-manager switch`. Because **`programs.uv.tool.prune = true`** is enabled, any tool installed manually with `uv tool install` outside [home/ai.nix](home/ai.nix) is automatically removed on switch—add new tools to `programs.uv.tool.packages` (or set `prune = false`) to keep them.
 
 ---
 

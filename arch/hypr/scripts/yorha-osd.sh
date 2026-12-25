@@ -3,19 +3,27 @@ set -euo pipefail
 
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
 WOB_FIFO="$RUNTIME_DIR/yorha-wob.fifo"
+WOB_LOCK="$RUNTIME_DIR/yorha-wob.lock"
 
 ensure_wob() {
     mkdir -p "$RUNTIME_DIR"
+    exec 9>"$WOB_LOCK"
+    flock -w 2 9 || return 0
+
     if [[ ! -p "$WOB_FIFO" ]]; then
         rm -f "$WOB_FIFO"
-        mkfifo "$WOB_FIFO"
+        mkfifo -m 600 "$WOB_FIFO"
     fi
 
-    if ! pgrep -x wob >/dev/null 2>&1; then
-        # Keep FIFO opened O_RDWR on stdin so single writers never send EOF to wob
-        nohup sh -c 'exec 3<>"$1"; exec wob <&3' _ "$WOB_FIFO" >/dev/null 2>&1 &
+    if ! pgrep -u "$USER" -x wob >/dev/null 2>&1; then
+        # Keep FIFO opened O_RDWR on stdin so single writers never send EOF to wob.
+        # Close lock fd 9 so wob does not inherit the mutex.
+        setsid -f sh -c 'exec 3<>"$1"; exec wob <&3' _ "$WOB_FIFO" </dev/null >/dev/null 2>&1 9>&-
         sleep 0.05
     fi
+
+    flock -u 9
+    exec 9>&-
 }
 
 push_wob() {

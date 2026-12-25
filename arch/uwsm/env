@@ -8,6 +8,7 @@ export EDITOR="nvim"
 export VISUAL="nvim"
 export PAGER="bat --paging=always"
 export BROWSER="brave-origin"
+export AGY_CLI_GRAPHICS="kitty"
 
 # Cursor defaults
 export XCURSOR_SIZE="22"

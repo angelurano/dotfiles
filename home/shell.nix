@@ -43,6 +43,7 @@
     DEVENV_HOME = "${config.xdg.dataHome}/devenv";
     PAGER = "cat";
     SUDO_ASKPASS = "${config.home.profileDirectory}/bin/sudo-askpass";
+    AGY_CLI_GRAPHICS = "kitty";
   };
 
   programs.direnv = {

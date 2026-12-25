@@ -18,6 +18,9 @@ $env:YAZI_CONFIG_HOME = "$env:XDG_CONFIG_HOME\yazi"
 $env:SHELL  = "pwsh"
 $env:EDITOR = "nvim"
 $env:VISUAL = "nvim"
+if ($env:TERM_PROGRAM -eq "WezTerm" -or $env:KITTY_WINDOW_ID) {
+    $env:AGY_CLI_GRAPHICS = "kitty"
+}
 
 # Node & NPM (XDG Compliance)
 $env:NPM_CONFIG_USERCONFIG = "$env:XDG_CONFIG_HOME\npm\npmrc"

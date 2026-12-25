@@ -7,6 +7,7 @@ export EDITOR="nvim"
 export VISUAL="nvim"
 export PAGER="bat --paging=always"
 export BROWSER="brave-origin"
+export AGY_CLI_GRAPHICS="kitty"
 
 
 export CARGO_HOME="$XDG_DATA_HOME/cargo"
